@@ -110,9 +110,12 @@ def start(student, node_id):
         db.execute("UPDATE node_cards SET token=?,pending=? WHERE student=? AND node=?",
                    (token, qid, student, node_id))
         cid, _, q = skills.ITEMS[qid]
+        repeated = db.execute("SELECT 1 FROM replay_log WHERE student=? AND qid=? LIMIT 1",
+                              (student, qid)).fetchone()
         public = presentation.present({"session": {"id": token}, "question": skills.public(q, cid)})
         return {**location(node_id), "token": token, "question": public["question"],
-                "kind": "transfer" if skills.OWNER[qid] != node_id else "practice",
+                "kind": "repeat" if repeated else
+                        "transfer" if skills.OWNER[qid] != node_id else "practice",
                 "application": skills.NODES[skills.OWNER[qid]].title}
 
 

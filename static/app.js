@@ -17,6 +17,7 @@ async function api(path, opts) {
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
 
 let courseData = null, concepts = {}, sessionId = null, curQ = null, curStage = "diagnose";
+let exampleShown = false;
 let selOpt = null, conf = null, chatLoadedFor = "";
 
 /* ---------------- router ---------------- */
@@ -109,6 +110,7 @@ async function startStudy(conceptId, focus) {
   $("#qcard").innerHTML = "<p class=\"empty\">正在准备题目…</p>";
   const res = await post("/api/sessions", { student: student(), concept_id: conceptId, focus });
   sessionId = res.session.id;
+  exampleShown = false;
   curStage = res.stage || "diagnose";
   introThen(res);
 }
@@ -126,6 +128,14 @@ function stageUI(stage, done) {
 }
 function showQuestion(q, stage) {
   studyMark(q);
+  if (q?.example === "load-line" && !exampleShown && stage === "guided") {
+    exampleShown = true;
+    stageUI("guided", false);
+    $("#studyGoal").hidden = true;
+    loadLineExample(() => showQuestion(q, stage));
+    $("#qcard").scrollIntoView({block: "start"});
+    return;
+  }
   curQ = q; curStage = stage || curStage; selOpt = null; conf = null;
   stageUI(curStage, false);
   if (!q) { showDone(null); return; }
@@ -149,6 +159,7 @@ function showQuestion(q, stage) {
   else html += "<span class=\"chip review\">独立测验 · 无提示</span>";
   html += "</div><div class=\"feedback\" id=\"fb\"></div>";
   $("#qcard").innerHTML = html;
+  $("#qcard").scrollIntoView({block: "start"});
 }
 function pickConf(n) { conf = n; document.querySelectorAll(".confseg button").forEach(b => b.classList.toggle("sel", +b.dataset.c === n)); }
 function pickOpt(i) { selOpt = i; document.querySelectorAll(".opt").forEach(b => b.classList.toggle("sel", +b.dataset.i === i)); }
@@ -213,6 +224,10 @@ function showDone(mastery, result = {}) {
   };
   $("#qcard").innerHTML = "<div class=\"done-panel\"><div class=\"big\">" + (labels[mastery] || "本轮完成") + "</div>" +
     "<p>" + esc(result.feedback || notes[mastery] || "") + "</p>" +
+    (result.nodes?.region ? "<p class='nodeResult'>NPN 工作区 · " +
+      (result.nodes.region.status === "mastered" ? "判区与演算均有独立证据" :
+       result.nodes.region.status === "needs_review" ? "需复习，检查电压差的方向和判区" :
+       "待补证，需新的无提示首答") + "</p>" : "") +
     (result.solutions || []).map(x => "<p>" + esc(x) + "</p>").join("") +
     "<div class=\"row\" style=\"justify-content:center\"><button class=\"btn\" onclick=\"location.hash='#/course'\">返回课程</button>" +
     "<button class=\"btn ghost\" onclick=\"location.hash='#/chat'\">去问老师</button></div></div>";

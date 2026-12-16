@@ -95,6 +95,8 @@ def public(question, cid):
     key = owner(cid, question["id"])
     if key:
         out["node_id"] = key
+        if NODES[key].example and ITEMS[question["id"]][1] == "guided":
+            out["example"] = NODES[key].example
     if question["id"] == "basics_t1":
         out["work"] = "VBC（V）"
     if question["id"] == "ce_g1":

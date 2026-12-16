@@ -114,7 +114,7 @@ async function takeReplay(node_id) {
     q.type === "numeric" ? `<label>${esc(q.unit || "数值")}<input type="number" step="any" class="numin" name="val" required></label>` :
     '<textarea name="explain" class="txtin" required placeholder="写下推导过程"></textarea>';
   form.innerHTML = `<a href="#/course">现电</a> / ${esc(r.concept_title)} / ${esc(r.title)}
-    <h3>${r.kind === "transfer" ? "关联应用 · " + esc(r.application) : "原理应用"}</h3>
+    <h3>${r.kind === "repeat" ? "原题巩固 · " + esc(r.application) : r.kind === "transfer" ? "关联应用 · " + esc(r.application) : "原理应用"}</h3>
     <div class="prompt">${esc(q.context)} ${esc(q.prompt)}</div>${inputs}
     <button class="btn">提交复现</button> <button type="button" class="btn ghost">稍后练</button><output></output>`;
   form.querySelector('[type="button"]').onclick = () => box.replaceChildren();

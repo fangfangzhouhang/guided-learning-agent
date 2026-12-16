@@ -6,7 +6,7 @@ It never decides mastery by itself — that judgment belongs to tutor.py.
 """
 from __future__ import annotations
 
-from contextlib import contextmanager, nullcontext
+from contextlib import closing, contextmanager
 from contextvars import ContextVar
 
 import json
@@ -21,12 +21,15 @@ DB_PATH = Path(__file__).resolve().parent.parent / "data.db"
 _active = ContextVar("connection", default=None)
 
 
+@contextmanager
 def _conn():
     if (db := _active.get()) is not None:
-        return nullcontext(db)
-    conn = sqlite3.connect(DB_PATH, timeout=15)
-    conn.row_factory = sqlite3.Row
-    return conn
+        yield db
+        return
+    # sqlite3.Connection.__exit__ commits or rolls back but does not close.
+    with closing(sqlite3.connect(DB_PATH, timeout=15)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        yield conn
 
 
 @contextmanager

@@ -259,3 +259,50 @@ textarea{min-height:116px;resize:vertical}
 .chatSources summary,.savedQuestion {line-height:2.6}
 .savedQuestion {display:block;color:var(--brand)}
 .chatSources div {overflow-wrap:anywhere}
+
+/* Personal assistant. Keep settings and account scope out of the conversation. */
+#assistantTools,.memoryHeader,.memorySection {display:flex;align-items:center;gap:10px}
+#assistantTools button,#closeMemory,.memorySection button,.memoryField button,#guestMemory,.memoryChange {
+  color:var(--brand);font-size:14px;font-weight:500;min-height:42px
+}
+#assistantTools button,#closeMemory {display:inline-flex;align-items:center;justify-content:center;gap:6px;border-radius:12px;padding:7px 12px}
+#assistantTools #openMemory,.memoryChange{background:var(--brand-soft)}
+#assistantTools button:hover,#closeMemory:hover {background:var(--panel)}
+.personalChat .sectionTitle {margin-bottom:8px}
+.personalChat #chatDiag {font-size:13px}
+.personalChat .msg.ai {margin-bottom:0}
+.replyOrigin {display:block;color:var(--muted);font-size:12px;margin-top:8px}
+.memoryChange {display:flex;align-items:center;gap:6px;padding:5px 12px;border-radius:12px;margin-top:10px;text-align:left}
+#memoryDialog {
+  font:inherit;width:min(530px,calc(100% - 28px));max-width:none;max-height:88dvh;
+  border:1px solid var(--edge);background:var(--card);color:var(--ink);border-radius:22px;
+  box-shadow:var(--shadow);padding:0 26px 18px;overscroll-behavior:contain
+}
+#memoryDialog::backdrop {background:#0006}
+body:has(#memoryDialog[open]) {overflow:hidden}
+.memoryHeader,.memorySection {justify-content:space-between}
+.memoryHeader {position:sticky;top:0;background:var(--card);padding:14px 0 8px;z-index:1}
+#closeMemory {width:42px;padding:0;margin-right:-7px;color:var(--ink)}
+#memoryScope,#memoryHelp,#memoryNotice {font-size:14px;color:var(--muted);line-height:1.6}
+#memoryNotice:not(:empty) {color:var(--brand);margin:10px 0}
+#guestMemory {text-decoration:underline;text-underline-offset:3px}
+#memoryContent {margin-top:12px;border-top:1px solid var(--line);padding-top:8px}
+#memoryHelp {margin-bottom:14px}
+.memoryField {display:grid;grid-template-columns:minmax(95px,1fr) minmax(0,1.65fr) 40px 40px;align-items:center;gap:8px;min-height:68px;border-top:1px solid var(--line)}
+.memoryField label {font-size:15px}
+.memoryField small {display:block;font-size:12px}
+.memoryField input:not([type=radio],[type=range]),.memoryField select {font-size:15px;min-width:0;padding:8px}
+.memoryField button {min-width:40px}
+.memoryField button:disabled {color:var(--muted)}
+.memoryField .memoryForget,#clearMemory {color:var(--muted)}
+.memoryFooter {margin-top:10px;font-size:14px}
+@media (max-width:520px) {
+  #assistantTools {gap:2px}
+  #assistantTools button {font-size:14px;padding-inline:8px;gap:4px}
+  #assistantTools .icon {width:17px;height:17px}
+  #memoryDialog {padding-inline:18px;border-radius:18px}
+  .memoryField {grid-template-columns:minmax(0,1fr) 44px 44px;gap:4px;padding:10px 0}
+  .memoryField label {grid-column:1/-1;display:flex;align-items:center;gap:12px}
+  .memoryField input:not([type=radio],[type=range]),.memoryField select {font-size:16px}
+  #view-chat .sectionTitle{gap:5px}
+}

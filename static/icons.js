@@ -4,6 +4,8 @@ const lines = {
   course: "M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 0-4-2-9 0ZM12 6v14",
   chat: "M20 14a5 5 0 0 1-5 5H9l-5 3 1-5a6 6 0 0 1-2-5V9a6 6 0 0 1 6-6h5m4-2v8m-4-4h8M8 10h4m-4 4h7",
   doubts: "M6 3h12a1 1 0 0 1 1 1v17l-7-4-7 4V4a1 1 0 0 1 1-1ZM9 8h6m-6 4h4",
+  memory: "M6 3h13v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Zm-3 15a3 3 0 0 1 3-3h13M9 3v7l2.5-2L14 10V3",
+  close: "M6 6l12 12M18 6 6 18",
   review: "M3 5v5h5M3.5 10a9 9 0 1 1 1.2 7M12 7v5l3 2",
   profile: "M3 20h18M5 16v-5m7 5V4m7 12V8",
   next: "m9 5 7 7-7 7", down:"m5 9 7 7 7-7", back:"m14 5-7 7 7 7",

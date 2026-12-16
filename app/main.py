@@ -6,14 +6,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException
+from fastapi import FastAPI, HTTPException, Request
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import time
 
-from . import deepseek, knowledge, llm, presentation, rag, replay, review, skills, storage, tutor
+from . import assistant, memory, deepseek, knowledge, llm, presentation, rag, replay, review, skills, storage, tutor
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -58,6 +58,33 @@ class ReplayAnswer(Learner, AnswerIn):
     pass
 
 
+class MemoryIn(Learner):
+    op: str = Field(max_length=12)
+    key: str = Field(default="", max_length=24)
+    value: str = Field(default="", max_length=40)
+
+
+def _assistant():
+    return getattr(app.state, "assistant", None)
+
+
+@app.get("/api/memory/{student}")
+def memory_view(student: str):
+    if not _assistant():
+        raise HTTPException(404)
+    return memory.snapshot(student.strip())
+
+
+@app.post("/api/memory")
+def memory_update(payload: MemoryIn):
+    if not _assistant():
+        raise HTTPException(404)
+    try:
+        return memory.change(payload.student.strip(), payload.op, payload.key, payload.value.strip())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
 class ChatIn(BaseModel):
     node_id: str | None = None
     student: str = Field(min_length=1, max_length=40)
@@ -65,14 +92,16 @@ class ChatIn(BaseModel):
 
 
 @app.get("/api/status")
-def status():
+def status(request: Request):
     # Diagnostics expose booleans only — never the key itself.
     return {
         "guest_remaining": llm.visitor_teacher.remaining() if llm.visitor_teacher else None,
         "teacher_model": deepseek.MODEL if llm.private_teacher or llm.visitor_teacher else (llm.MODEL if llm.enabled() else None),
-        "teacher_verified": llm.private_teacher is not None,
+        "teacher_verified": llm.private_teacher is not None and not getattr(app.state, "unverified", False),
         "index_present": rag.available(),
         "chat_help": True,
+        "assistant": _assistant(),
+        "durable": _assistant() == "personal" or getattr(request.state, "durable", False),
         "llm_enabled": llm.enabled(),
         "llm_model": llm.MODEL if llm.enabled() else None,
         "env_file_present": llm.ENV_PATH.exists(),
@@ -124,7 +153,8 @@ def reviews(student: str):
 @app.post("/api/chat")
 def chat(payload: ChatIn):
     try:
-        return tutor.teacher_chat(payload.student.strip(), payload.message.strip(), payload.node_id)
+        respond = assistant.chat if _assistant() else tutor.teacher_chat
+        return respond(payload.student.strip(), payload.message.strip(), payload.node_id)
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 
@@ -162,7 +192,8 @@ def replay_answer(token: str, payload: ReplayAnswer):
 
 @app.get("/api/chat/{student}")
 def chat_history(student: str):
-    return {"student": student, "messages": storage.recent_chat(student, limit=50)}
+    messages = memory.transcript(student.strip()) if _assistant() else storage.recent_chat(student, limit=50)
+    return {"student": student, "messages": messages}
 
 
 @app.post("/api/sessions")

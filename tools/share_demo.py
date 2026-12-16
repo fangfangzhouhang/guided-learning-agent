@@ -5,53 +5,126 @@ from pathlib import Path
 import re
 import secrets
 import tempfile
+import time
 
-from fastapi.responses import HTMLResponse, Response
+from fastapi.responses import HTMLResponse, JSONResponse, Response
+
+COOKIE = "__Host-demo"
+LIFETIME = 180 * 24 * 60 * 60
 
 
-def build_demo(directory):
-    # Redirect storage BEFORE main initializes its database.
+def _cookie(response, token, *, durable):
+    response.set_cookie(COOKIE, token, secure=True, httponly=True, samesite="lax", path="/",
+                        max_age=LIFETIME if durable else None)
+
+
+class GuestProfiles:
+    """One host-scoped opaque credential per consenting browser, never stored verbatim."""
+    def __init__(self, root, hostname):
+        from app import storage
+        self.path = Path(root) / "guests.sqlite3"
+        self.path.parent.mkdir(parents=True, exist_ok=True)
+        self.hostname = hostname.lower()
+        with storage.use_database(self.path):
+            storage.init_db()
+            with storage.transaction() as db:
+                db.execute("""CREATE TABLE IF NOT EXISTS guest_sessions (
+                           digest TEXT PRIMARY KEY, student TEXT UNIQUE, expires REAL NOT NULL)""")
+                db.execute("DELETE FROM guest_sessions WHERE expires <= ?", (time.time(),))
+
+    def digest(self, token):
+        return hashlib.sha256((self.hostname + "\0" + token).encode()).hexdigest()
+
+    def lookup(self, token):
+        from app import storage
+        if not re.fullmatch("[0-9a-f]{64}", token):
+            return None
+        with storage.use_database(self.path), storage._conn() as db:
+            row = db.execute("SELECT student FROM guest_sessions WHERE digest=? AND expires>?",
+                             (self.digest(token), time.time())).fetchone()
+        return row["student"] if row else None
+
+    def switch(self, token, current, enabled):
+        from app import storage
+        result = JSONResponse({"ok": True, "durable": enabled})
+        if current == enabled:
+            return result
+        with storage.use_database(self.path), storage.transaction() as db:
+            if enabled:
+                # Start empty. No temporary messages or attempts are copied on consent.
+                token = secrets.token_hex(32)
+                db.execute("INSERT INTO guest_sessions VALUES(?,?,?)",
+                           (self.digest(token), secrets.token_hex(16), time.time() + LIFETIME))
+            else:
+                # Revoke this browser's access; do not silently delete course records.
+                db.execute("DELETE FROM guest_sessions WHERE digest=?", (self.digest(token),))
+                token = secrets.token_hex(24)
+        _cookie(result, token, durable=enabled)
+        return result
+
+
+def build_demo(directory, *, memory_root=None, hostname=None):
+    if (memory_root is None) != (hostname is None):
+        raise ValueError("memory_root and hostname must be supplied together")
     os.environ["LLM_API_KEY"] = ""
     from app import storage, llm
     llm.API_KEY = ""
     llm.private_teacher = llm.visitor_teacher = None
-    storage.DB_PATH = Path(directory) / "visitors.db"
-    from app.main import app, STATIC_DIR
-    storage.init_db()
+    temporary = Path(directory) / "visitors.db"
+    # main initializes its database at import. Never open the classroom database.
+    with storage.use_database(temporary):
+        from app.main import app, STATIC_DIR
+        storage.init_db()
+    profiles = None
+    if memory_root is not None:
+        profiles = GuestProfiles(memory_root, hostname)
+        app.state.assistant = "guest"
     page = (STATIC_DIR / "index.html").read_text(encoding="utf8")
     page = re.sub(r'<details class="account">.*?</details>',
-                  '<span title="临时体验，请勿填写个人信息">访客</span>'
+                  '<span title="访客，请勿填写个人信息">访客</span>'
                   '<details class="account" hidden><span id="avatar"></span>'
                   '<input id="student" value="VISITOR"><button id="saveName"></button></details>',
                   page, flags=re.S)
-    page = page.replace("向老师提问", "临时体验，请勿填写个人信息").replace(
-        "例如，为什么 Re 能稳定工作点？", "临时体验，请勿填写个人信息")
-    cookie = "__Host-demo"
+    page = page.replace("向老师提问", "访客，请勿填写个人信息").replace(
+        "例如，为什么 Re 能稳定工作点？", "访客，请勿填写个人信息")
     salt = secrets.token_bytes(32)
 
     @app.middleware("http")
     async def limit(request, call_next):
-        path = request.url.path
-        token = request.cookies.get(cookie, "")
-        fresh = not re.fullmatch("[0-9a-f]{48}", token)
+        token = request.cookies.get(COOKIE, "")
+        guest = profiles.lookup(token) if profiles else None
+        request.state.durable = guest is not None
+        fresh = guest is None and not re.fullmatch("[0-9a-f]{48}", token)
         if fresh:
             token = secrets.token_hex(24)
-        guest = hashlib.blake2s(token.encode(), key=salt, digest_size=16).hexdigest()
+        if guest is None:
+            guest = hashlib.blake2s(token.encode(), key=salt, digest_size=16).hexdigest()
+        path = request.url.path
         if path == "/" and request.method == "GET":
             result = HTMLResponse(page.replace("VISITOR", guest))
             if fresh:
-                result.set_cookie(cookie, token, secure=True, httponly=True, samesite="lax", path="/")
+                _cookie(result, token, durable=False)
             result.headers["X-Robots-Tag"] = "noindex, nofollow"
         elif path.startswith("/static/") and path != "/static/index.html":
             return await call_next(request)
-        elif path in ("/api/status", "/api/course"):
-            result = await call_next(request)
-        elif fresh:
+        else:
+            database = profiles.path if request.state.durable else temporary
+            with storage.use_database(database):
+                result = await dispatch(request, call_next, guest, token, fresh)
+        result.headers["Cache-Control"] = "private, no-store"
+        return result
+
+    async def dispatch(request, call_next, guest, token, fresh):
+        path = request.url.path
+        if path in ("/api/status", "/api/course"):
+            return await call_next(request)
+        if fresh:
             return Response(status_code=403)
-        elif request.method == "GET" and re.fullmatch(
-                r"/api/(framework|reviews|profile|doubts|chat)/" + guest, path):
-            result = await call_next(request)
-        elif request.method == "POST" and path.startswith("/api/"):
+        if request.method == "GET" and (re.fullmatch(
+                r"/api/(framework|reviews|profile|doubts|chat)/" + guest, path)
+                or (profiles and path == "/api/memory/" + guest)):
+            return await call_next(request)
+        if request.method == "POST" and path.startswith("/api/"):
             if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
                 return Response(status_code=415)
             if request.headers.get("sec-fetch-site") == "cross-site":
@@ -64,7 +137,8 @@ def build_demo(directory):
                 row = storage.get_session(session[1])
                 if not row or row["student"] != guest:
                     return Response(status_code=403)
-            elif re.fullmatch(r"/api/(chat|doubts|sessions|replays|replays/[a-f0-9]+/answer)", path):
+            elif (re.fullmatch(r"/api/(chat|doubts|sessions|replays|replays/[a-f0-9]+/answer)", path)
+                  or (profiles and path in ("/api/memory", "/api/guest-memory"))):
                 try:
                     payload = await request.json()
                 except ValueError:
@@ -75,13 +149,15 @@ def build_demo(directory):
                         return Response(status_code=422)
                 if not isinstance(payload, dict) or payload.get("student") != guest:
                     return Response(status_code=403)
+                if path == "/api/guest-memory":
+                    enabled = payload.get("enabled")
+                    if not isinstance(enabled, bool):
+                        return Response(status_code=422)
+                    return profiles.switch(token, request.state.durable, enabled)
             else:
                 return Response(status_code=404)
-            result = await call_next(request)
-        else:
-            return Response(status_code=404)
-        result.headers["Cache-Control"] = "private, no-store"
-        return result
+            return await call_next(request)
+        return Response(status_code=404)
 
     return app
 

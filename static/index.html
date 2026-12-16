@@ -72,7 +72,14 @@
 
   <!-- 问老师页 -->
   <section class="view" id="view-chat">
-    <div class="sectionTitle"><h1>问老师</h1><span class="statuspill" id="statusPill">检测中…</span></div>
+    <div class="sectionTitle">
+      <h1>问老师</h1>
+      <span class="statuspill" id="statusPill">检测中…</span>
+      <div id="assistantTools" hidden>
+        <button type="button" id="openMemory" aria-haspopup="dialog"><i data-icon="memory"></i>记忆</button>
+        <button type="button" id="newConversation" title="另起话题，保留偏好与学习记录"><i data-icon="plus"></i>新对话</button>
+      </div>
+    </div>
     <div class="diag" id="chatDiag" style="display:none"></div>
 
     <div class="chatwrap">
@@ -107,10 +114,33 @@
   </section>
 </main>
 
+<dialog id="memoryDialog" aria-labelledby="memoryHeading">
+  <div class="memoryHeader">
+    <h2 id="memoryHeading">学习记忆</h2>
+    <button type="button" id="closeMemory" autofocus aria-label="关闭学习记忆"><i data-icon="close"></i></button>
+  </div>
+  <p id="memoryScope"></p>
+  <button type="button" id="guestMemory" hidden></button>
+  <p id="memoryNotice" role="status"></p>
+  <div id="memoryContent" hidden>
+    <div class="memorySection">
+      <h3 id="preferenceHeading">讲解偏好</h3>
+      <button type="button" id="toggleMemory"></button>
+    </div>
+    <p id="memoryHelp"></p>
+    <div id="memoryFields"></div>
+    <div class="memorySection memoryFooter">
+      <a href="#/doubts" id="memoryDoubts"></a>
+      <button type="button" id="clearMemory">清空偏好</button>
+    </div>
+  </div>
+</dialog>
+
 <script src="/static/icons.js"></script>
 <script src="/static/framework.js"></script>
 <script src="/static/example.js"></script>
 <script src="/static/replay.js"></script>
+<script src="/static/memory.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

@@ -19,6 +19,19 @@ DB_PATH = Path(__file__).resolve().parent.parent / "data.db"
 
 
 _active = ContextVar("connection", default=None)
+_database = ContextVar("request_database", default=None)
+
+
+@contextmanager
+def use_database(path: Path):
+    """Keep the selected guest database local to the request and its worker thread."""
+    if _active.get() is not None:
+        raise RuntimeError("Cannot switch databases inside a transaction")
+    token = _database.set(path)
+    try:
+        yield
+    finally:
+        _database.reset(token)
 
 
 @contextmanager
@@ -27,7 +40,7 @@ def _conn():
         yield db
         return
     # sqlite3.Connection.__exit__ commits or rolls back but does not close.
-    with closing(sqlite3.connect(DB_PATH, timeout=15)) as conn, conn:
+    with closing(sqlite3.connect(_database.get() or DB_PATH, timeout=15)) as conn, conn:
         conn.row_factory = sqlite3.Row
         yield conn
 
@@ -123,6 +136,8 @@ def init_db() -> None:
             );
             """
         )
+        from . import memory
+        memory.install(conn)
         # Lightweight migrations for V0.1 databases.
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
         if "q_index" not in cols:

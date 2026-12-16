@@ -45,4 +45,12 @@
 
 GET /api/status 增加 teacher_model、teacher_verified、index_present、guest_remaining。teacher_verified 表示个人版单次示例请求获得了非空模型回复。访客模式不自动试调，guest_remaining 为整数，非限额进程返回 null。index_present 只表示索引文件存在。旧 llm_enabled、key_configured 只对应通用 LLM 通道，不指示独立教师进程的状态。
 
-POST /api/chat 可能附带 reason，取值为 no_index、retrieval_error、no_evidence、citation、unavailable、quota。无足够依据不请求模型，模型无合法引用不展示其回复。访客 body 仅接受 application/json，单条消息最多 800 个字符，使用同源 Cookie 和对应的 student 标识。只在限额进程且取得课程依据后，按当前分享链接原子扣除一次额度，失败也不自动重发。
+POST /api/chat 可能附带 reason，取值为 no_index、retrieval_error、no_evidence、citation、unavailable、quota。专业讲解无足够依据不请求模型，模型无合法引用不展示其课程回复。访客 body 仅接受 application/json，单条消息最多 800 个字符，使用同源 Cookie 和对应的 student 标识。限额进程在准备实际调用时按当前分享链接原子扣除一次额度，自然对话也计入，失败不自动重发。
+
+## 个人与访客记忆接口
+
+- `GET /api/status` 的 assistant 为 personal、guest 或 null。durable 为当前档案是否跨服务重启保存。双端窗口不试调，已配置时 teacher_model 有值，teacher_verified 仍为 false。暂停访客后 guest_remaining 为 null，账本不会重置。
+- 专用入口沿用 `POST /api/chat`，返回 intent（social、support、plan、memory、course、mistake）、mode（dialogue 为模型交流、llm 为模型课程讲解、local 和 offline 为本地回复）、reply、sources、saved_node、test_assisted、memory_changes。可能另带 reason、link、link_node 和本次回忆的本地笔记摘录 recalled_note。旧版课堂仍有 help 模式。`GET /api/chat/{student}` 在专用入口返回当前可见对话最多 25 轮。
+- `GET /api/memory/{student}` 读取 enabled、doubt_count 与 fields。字段含 key、label、options、value、source、updated_at。空 options 的昵称限定 2 至 12 个中英文字符或数字。其余值必须来自 options。时间为 Unix 秒。
+- `POST /api/memory` 收 JSON，传 student 与 op。set 另传 key、value，forget 另传 key。clear 清空偏好。pause 和 resume 控制偏好和近期上下文，new 切换对话。返回更新后的偏好视图。这些操作不请求模型、不清除测验记录。
+- 仅支持长期记忆的访客服务开放 `POST /api/guest-memory`。传当前 student 和布尔 enabled，返回 ok 和 durable。切换后重新加载首页获取新身份，旧页面不能操作新档案。明确启用后新建独立空档案，退出只撤销访问。接口拒绝跨身份访问，不能以知道某个 student 的方式恢复。

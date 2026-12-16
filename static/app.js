@@ -23,7 +23,7 @@ const post = (path, body) => api(path, { method: "POST", headers: { "Content-Typ
 
 let courseData = null, concepts = {}, sessionId = null, curQ = null, curStage = "diagnose";
 let exampleShown = false;
-let selOpt = null, conf = null, chatLoadedFor = "";
+let selOpt = null, conf = null, chatLoadedFor = "", chatVersion = 0, assistantRole = null;
 
 /* ---------------- router ---------------- */
 function route() {
@@ -52,6 +52,15 @@ function closeAccount() { $(".account").open = false; }
 $("#student").addEventListener("change", () => {
   $("#avatar").textContent = student().slice(0,1).toUpperCase();
   chatLoadedFor = "";
+  chatVersion++;
+  // A previous learner's framework must not stay actionable while the
+  // replacement request is in flight.
+  $("#conceptGrid").replaceChildren();
+  $("#expandAll").disabled = true;
+  window.assistantPanel?.reset();
+  $("#chatlog").replaceChildren();
+  $("#chatin").value = "";
+  $("#chatsend").disabled = false;
   route();
 });
 $("#saveName").onclick = closeAccount;
@@ -68,12 +77,15 @@ $("#markButton").onclick = () => {
 };
 
 /* ---------------- status / offline diagnosis ---------------- */
-let statusTimer, serverChatHelp = false;
+let statusTimer, serverChatHelp = false, statusVersion = 0;
 async function loadStatus() {
   clearTimeout(statusTimer);
+  const version = ++statusVersion;
   const pill = $("#statusPill");
   try {
     const s = await api("/api/status");
+    if (version !== statusVersion) return;
+    assistantRole = s.assistant || null;
     serverChatHelp = s.chat_help === true;
     const guest = Number.isInteger(s.guest_remaining);
     $("#chatin").maxLength = guest ? 800 : 2000;
@@ -89,6 +101,7 @@ async function loadStatus() {
       : guest ? (s.guest_remaining ? "访客共享剩余 " + s.guest_remaining + " 次。课程提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，请勿填写隐私信息。" : "本次分享的 20 次模型调用已用完，仍可查看课程提示和记录疑问。")
       : s.teacher_verified ? "个人版 · 课程提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，按用量计费。"
       : s.teacher_model ? "先查课程资料，再根据出处回答。" : "未连接大模型，可查阅课程提示并记录疑问。";
+    window.assistantPanel?.configure(s);
     if (!s.index_present && s.teacher_model && location.hash === "#/chat") {
       statusTimer = setTimeout(loadStatus, 15000);
     }
@@ -99,7 +112,11 @@ async function loadStatus() {
       link.textContent = "打开本机 DeepSeek 个人版 ↗";
       diag.append(link);
     }
-  } catch (e) { pill.textContent = "老师连接状态未知"; }
+  } catch (e) {
+    if (version !== statusVersion) return;
+    pill.textContent = "老师连接状态未知";
+    if (assistantRole) $("#chatDiag").textContent = "暂时无法确认服务状态或剩余额度。";
+  }
 }
 
 /* ---------------- course page ---------------- */
@@ -116,6 +133,7 @@ async function loadCourse() {
   if (who !== student()) return;
   nodeCatalog = data.nodes;
   renderFramework(data, prof.recommendation, reviews);
+  $("#expandAll").disabled = false;
 }
 
 /* ---------------- study page ---------------- */
@@ -275,7 +293,11 @@ function chatHelp(items, text) {
 function suggestQuestions() {
   const group = document.createElement("div");
   group.className = "starterQuestions";
-  const starters = [
+  const starters = assistantRole ? [
+    ["review", "", "我上次学到哪了？"],
+    ["transistor", "region", "怎么判断 NPN 三极管的工作区？"],
+    ["memory", "", "以后先举例子，再讲公式。"]
+  ] : [
     ["bias", "stability", "为什么 Re 能稳定静态工作点？"],
     ["transistor", "region", "怎么判断 NPN 三极管的工作区？"],
     ["gain", "gain", "为什么共射放大电路会反相？"]
@@ -294,24 +316,38 @@ function suggestQuestions() {
 }
 
 async function loadChat() {
-  loadStatus();
   const who = student();
+  loadStatus();
   if (chatLoadedFor === who) return;
+  const version = ++chatVersion;
   const box = $("#chatlog");
   box.replaceChildren();
   box.setAttribute("role", "log");
+  $("#chatsend").disabled = true;
+  window.assistantPanel?.chatting(true);
   try {
-    await populateChat();
-    const h = await api("/api/chat/" + encodeURIComponent(who));
-    if (student() !== who) return;
+    const [, h] = await Promise.all([populateChat(), api("/api/chat/" + encodeURIComponent(who))]);
+    if (version !== chatVersion || who !== student()) return;
     chatLoadedFor = who;
     if (!h.messages.length) {
-      addMsg("ai", "你卡在哪一步？可以先挑一个问题，改好后再发送。");
+      addMsg("ai", assistantRole
+        ? "今天想从哪里开始？可以接着上次的疑问，也可以告诉我你喜欢怎么学。"
+        : "你卡在哪一步？可以先挑一个问题，改好后再发送。");
       suggestQuestions();
     }
-    h.messages.forEach(m => addMsg(m.role === "user" ? "me" : "ai", m.content));
-  } catch { addMsg("ai", "暂时读不到对话记录，请刷新再试。"); }
-  box.scrollTop = box.scrollHeight;
+    for (const m of h.messages) {
+      if (m.role === "assistant" && m.mode) showTeacherReply({...m, reply:m.content}, "", true);
+      else addMsg(m.role === "user" ? "me" : "ai", m.content);
+    }
+  } catch {
+    if (version === chatVersion && who === student()) addMsg("ai", "暂时读不到对话记录，请刷新再试。");
+  } finally {
+    if (version === chatVersion && who === student()) {
+      $("#chatsend").disabled = false;
+      window.assistantPanel?.chatting(false);
+      box.scrollTop = box.scrollHeight;
+    }
+  }
 }
 function addMsg(who, text) {
   const d = document.createElement("div");
@@ -319,7 +355,7 @@ function addMsg(who, text) {
   $("#chatlog").appendChild(d); $("#chatlog").scrollTop = 1e9;
   return d;
 }
-function showTeacherReply(d, text) {
+function showTeacherReply(d, text, history = false) {
   const answer = addMsg("ai", d.reply);
   if (d.reason === "quota") answer.append("\n本次访客额度已用完。");
   if (d.test_assisted) answer.append("\n测验期间问老师，本轮已标记为有帮助。");
@@ -335,7 +371,38 @@ function showTeacherReply(d, text) {
     $("#chatlog").scrollTop = 1e9;
     return;
   }
-  if (d.sources?.length) {
+  const academic = !d.intent || d.intent === "course" || d.intent === "mistake";
+  if (assistantRole) {
+    const source = document.createElement("small");
+    source.className = "replyOrigin";
+    source.textContent = d.mode === "dialogue" ? "DeepSeek" : d.mode === "llm" ? "DeepSeek · 课程讲解" :
+      d.mode === "local" ? "本地助手" : "本地课程提示";
+    answer.append(source);
+    if (!history) for (const change of d.memory_changes || []) {
+      const button = document.createElement("button");
+      button.className = "memoryChange";
+      button.type = "button";
+      button.innerHTML = icon("memory", 16);
+      button.append(change);
+      button.onclick = () => window.assistantPanel?.open();
+      answer.append(button);
+    }
+    if (d.recalled_note) {
+      const note = document.createElement("p");
+      note.className = "muted";
+      note.textContent = "你当时记下的疑问 · " + d.recalled_note;
+      answer.append(note);
+    }
+    const routes = {course: "查看课程目录", doubts: "打开疑问仓", review: "查看复习安排", profile: "查看学习画像"};
+    if (Object.hasOwn(routes, d.link) && !(d.link === "doubts" && d.saved_node)) {
+      const jump = document.createElement("a");
+      jump.className = "savedQuestion";
+      jump.href = "#/" + d.link + (d.link === "doubts" && d.link_node ? "/" + encodeURIComponent(d.link_node) : "");
+      jump.innerHTML = icon(d.link, 16) + " " + routes[d.link] + " →";
+      answer.append(jump);
+    }
+  }
+  if (academic && d.sources?.length) {
     const sources = document.createElement("details");
     sources.className = "chatSources";
     const summary = document.createElement("summary");
@@ -351,10 +418,10 @@ function showTeacherReply(d, text) {
   if (d.saved_node) {
     const link = document.createElement("a");
     link.className = "savedQuestion";
-    link.href = "#/doubts/" + d.saved_node;
+    link.href = "#/doubts/" + encodeURIComponent(d.saved_node);
     link.innerHTML = icon("doubts", 16) + " 已存入疑问仓 · " + esc(nodeName(d.saved_node)) + " ↗";
     answer.append(link);
-  } else {
+  } else if (academic && !history) {
     const fold = document.createElement("details");
     fold.className = "chatSources";
     fold.innerHTML = "<summary>选择子点，记入疑问仓</summary><div></div>";
@@ -367,12 +434,14 @@ async function sendChat() {
   const who = student(), inp = $("#chatin"), text = inp.value.trim();
   if (!text || $("#chatsend").disabled) return;
   $(".starterQuestions")?.remove();
+  const version = chatVersion;
   const mine = addMsg("me", text); inp.value = "";
   $("#chatsend").disabled = true;
+  window.assistantPanel?.chatting(true);
   const target = $("#chatTarget").value || null;
   let pending;
   try {
-    const help = chatHelp(await helpTopics, text);
+    const help = assistantRole ? null : chatHelp(await helpTopics, text);
     if (who !== student() || !mine.isConnected) return;
     // A previously launched desktop process keeps its key in memory. Until
     // its next launch, render the navigation/help card entirely in the UI.
@@ -380,11 +449,15 @@ async function sendChat() {
       showTeacherReply({...help, mode: "help"}, text);
       return;
     }
-    if (!help) pending = addMsg("ai waiting", "正在查课程资料，首次加载模型可能需要一些时间…");
+    if (!help) pending = addMsg("ai waiting", assistantRole
+      ? (target || /三极管|工作区|放大电路|偏置|静态工作点|增益|正偏|反偏|波形|失真|[rR]be/.test(text)
+        ? "正在核对课程资料…" : "正在想怎么回应你…")
+      : "正在查课程资料，首次加载模型可能需要一些时间…");
     const d = await post("/api/chat", {student: who, message: text, node_id: help ? null : target});
     if (who !== student() || !mine.isConnected) return;
     pending?.remove();
     showTeacherReply(d, text);
+    if (assistantRole) $("#chatTarget").value = "";
     if (d.mode !== "help") {
       refreshNodes();
       loadStatus();
@@ -396,7 +469,10 @@ async function sendChat() {
       if (!inp.value) inp.value = text;
     }
   } finally {
-    $("#chatsend").disabled = false;
+    if (version === chatVersion && who === student()) {
+      $("#chatsend").disabled = false;
+      window.assistantPanel?.chatting(false);
+    }
   }
 }
 $("#chatsend").addEventListener("click", sendChat);

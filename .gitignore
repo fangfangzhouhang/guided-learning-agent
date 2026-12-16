@@ -2,9 +2,11 @@
 __pycache__/
 *.pyc
 data.db
+data.db-*
 tests/test.db
 .env
 models/
 rag.db
 drafts/
 visitor-quota.sqlite3*
+.visitor-memory/

@@ -17,7 +17,8 @@ from tools.share_demo import build_demo
 def run(hostname, directory):
     os.environ["HF_HUB_OFFLINE"] = "1"
     os.environ["OMP_NUM_THREADS"] = "4"
-    app = build_demo(directory)
+    root_dir = Path(__file__).resolve().parents[1]
+    app = build_demo(directory, memory_root=root_dir / ".visitor-memory", hostname=hostname)
     from app import llm
     from app.visitor_teacher import VisitorTeacher, MAX_CALLS, MAX_OUTPUT
 
@@ -26,7 +27,7 @@ def run(hostname, directory):
     server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None,
                                            limit_concurrency=32, proxy_headers=False))
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
-    quota = Path(__file__).resolve().parents[1] / "visitor-quota.sqlite3"
+    quota = root_dir / "visitor-quota.sqlite3"
     root = tk.Tk()
     root.title("电子伴学 · 公网访客额度")
     root.attributes("-topmost", True)
@@ -35,7 +36,8 @@ def run(hostname, directory):
     box.pack()
     ttk.Label(box, text="开启访客版「问老师」", font=("Microsoft YaHei UI", 15, "bold")).pack(anchor="w")
     ttk.Label(box, text=f"{hostname}\n所有访客共用 {MAX_CALLS} 次，每次最多输出 {MAX_OUTPUT} token。\n"
-              "只向 DeepSeek 官方发送有课程依据的问题。输入和输出均可能计费。\n"
+              "日常交流也会调用 DeepSeek，课程问题须有依据。输入和输出均可能计费。\n"
+              "访客可选择在本机长期保存学习档案，与个人版隔离。\n"
               "密钥只在内存中使用，不自动试调。此窗口关闭后访客服务会停止。",
               font=("Microsoft YaHei UI", 10)).pack(anchor="w", pady=12)
     entry = ttk.Entry(box, show="●", exportselection=False, font=("Segoe UI", 12))

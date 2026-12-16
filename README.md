@@ -34,9 +34,9 @@
 
 [界面改版与独立评审](docs/ui-review.md) · [亮色课程](docs/screens/framework-1200.png) · [深色课程](docs/screens/framework-dark-1200.png) · [手机图解](docs/screens/sample-dark-390.png)
 
-## DeepSeek 教师问答
+## 会记住学法的个人与访客助手
 
-已安装检索模型和索引时，运行 `python -m tools.private_teacher`，在桌面遮挡窗口验证一次，再访问[个人版问老师](http://127.0.0.1:8016/#/chat)。保留该进程，密钥不写入文件。临时分享使用独立访客进程，可选共享 20 次额度。完整操作、费用边界与故障排查见[教师接入指南](docs/teacher.md)。
+已建立分享隧道时，在虚拟环境运行 `python -m tools.assistant_pair <当前分享主机名>`，在桌面遮挡窗口输入一次。个人版使用[本机入口](http://127.0.0.1:8016/#/chat)，仅将 18631 转给访客。双端都支持自然交流，日常聊天也可能计费，访客共享 20 次。点击「记忆」设置讲解偏好，访客可自愿开启此浏览器长期档案。操作、单独启动方式和数据范围见[接入指南](docs/teacher.md)与[设计文档](docs/design-personal-assistant.md)。
 
 ## 快速开始
 

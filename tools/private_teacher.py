@@ -18,6 +18,7 @@ def main():
     from app import llm
     from app.main import app
     llm.API_KEY = ""
+    app.state.assistant = "personal"
     app.add_middleware(TrustedHostMiddleware, allowed_hosts=["127.0.0.1", "localhost"])
     root = tk.Tk()
     root.title("电子伴学 · DeepSeek 官方接入")
@@ -28,7 +29,7 @@ def main():
     ttk.Label(panel, text="连接个人版「问老师」", font=("Microsoft YaHei UI", 15, "bold")).pack(anchor="w")
     def label(text):
         ttk.Label(panel, text=text, wraplength=455, justify="left", font=("Microsoft YaHei UI", 10)).pack(anchor="w", pady=6)
-    label("仅连接 api.deepseek.com  ·  deepseek-flash\n密钥仅在此进程中使用。关闭窗口即断开，访客无法使用。")
+    label("仅连接 api.deepseek.com  ·  deepseek-flash\n密钥仅在此进程中使用。关闭窗口即断开，访客无法使用。个人版会保存对话和学习偏好。日常交流也会发送给 DeepSeek 并可能计费。")
     label("DeepSeek API Key")
     entry = ttk.Entry(panel, show="●", width=48, font=("Segoe UI", 12), exportselection=False)
     entry.pack(fill="x")

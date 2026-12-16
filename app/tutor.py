@@ -352,6 +352,15 @@ def _retrieval_query(student: str, message: str, history=None) -> str:
     return message
 
 
+def mark_chat_assistance(student, db):
+    active = db.execute("SELECT id FROM sessions WHERE student=? AND stage='test' "
+                        "AND status='in_progress'", (student,)).fetchall()
+    for row in active:
+        storage.record_event(row["id"], "chat_during_test", {})
+        db.execute("UPDATE sessions SET hints_used=hints_used+1 WHERE id=?", (row["id"],))
+    return bool(active)
+
+
 def teacher_chat(student: str, message: str, node_id=None) -> dict:
     help_item = chat_help.match(message)
     node_id = None if help_item else (node_id or replay.infer(message))
@@ -360,11 +369,7 @@ def teacher_chat(student: str, message: str, node_id=None) -> dict:
     # A second tab may open chat mid-assessment. Assistance in that window
     # is conservative: it cannot turn the live test into independent evidence.
     with storage.transaction() as db:
-        active = db.execute("SELECT id FROM sessions WHERE student=? AND stage='test' "
-                            "AND status='in_progress'", (student,)).fetchall()
-        for row in active:
-            storage.record_event(row["id"], "chat_during_test", {})
-            db.execute("UPDATE sessions SET hints_used=hints_used+1 WHERE id=?", (row["id"],))
+        active = mark_chat_assistance(student, db)
         storage.add_chat_message(student, "user", message)
         if help_item:
             storage.add_chat_message(student, "assistant", help_item["reply"])

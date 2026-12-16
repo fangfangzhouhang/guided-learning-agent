@@ -9,11 +9,12 @@
 <body>
 <header class="topbar">
   <div class="topbar-in">
-    <div class="logo">🧭 引导学习 Agent<small>现代电子学实验 · 三极管放大电路</small></div>
+    <div class="logo">🧭 引导学习 Agent<small>现代电子技术与系统 · 三极管放大电路</small></div>
     <span class="statuspill" id="statusPill">AI 老师：检测中…</span>
     <nav class="mainnav">
       <a href="#/course" data-nav="course">课程</a>
       <a href="#/chat" data-nav="chat">问老师</a>
+      <a href="#/doubts" data-nav="doubts">疑问仓<span id="nodeBadge"></span></a>
       <a href="#/review" data-nav="review">复习<span id="dueBadge"></span></a>
       <a href="#/profile" data-nav="profile">我的画像</a>
     </nav>
@@ -51,11 +52,13 @@
       </div>
     </div>
     <div class="qcard" id="qcard"></div>
+    <div id="studyMark"></div>
   </section>
 
   <!-- 问老师页 -->
   <section class="view" id="view-chat">
     <div class="diag" id="chatDiag" style="display:none"></div>
+    <label class="chatTarget">将问题记到 <select id="chatTarget"></select></label>
     <div class="chatwrap">
       <div class="chatlog" id="chatlog"></div>
       <div class="chatbar">
@@ -65,10 +68,18 @@
     </div>
   </section>
 
+  <section class="view" id="view-doubts">
+    <div class="hero"><h1>疑问仓</h1><p>记下现在的疑问，换个情境再试一次。复现只调整下次练习时间，掌握仍由独立测验判定。</p></div>
+    <div id="newMark"></div>
+    <div id="replayBody" aria-live="polite"></div>
+    <div id="doubtList"></div>
+  </section>
+
   <!-- 复习页 -->
   <section class="view" id="view-review">
     <div class="hero"><h1>间隔复习</h1>
       <p>每学完一个知识点，系统按遗忘曲线（FSRS）排好下次复测时间——到期不看提示再测一次，通过才算记得牢。</p></div>
+    <div class="nexttip"><a href="#/doubts">查看子点复现和疑问仓 →</a></div>
     <div id="reviewBody"><p class="empty">正在读取…</p></div>
   </section>
 
@@ -79,6 +90,7 @@
 </main>
 
 <footer>教学决策全部由可解释的规则引擎完成并留痕；大模型只在自由提问和开放题判读时参与。学习记录仅保存在本地服务器。</footer>
+<script src="/static/replay.js"></script>
 <script src="/static/app.js"></script>
 </body>
 </html>

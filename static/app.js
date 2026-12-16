@@ -27,11 +27,13 @@ function route() {
   document.querySelectorAll(".view").forEach(v => v.classList.remove("active"));
   document.querySelectorAll("[data-nav]").forEach(a =>
     a.classList.toggle("active", a.dataset.nav === page || (page === "study" && a.dataset.nav === "course")));
-  if (page === "study" && param) { $("#view-study").classList.add("active"); startStudy(param); }
+  if (page === "study" && param) { $("#view-study").classList.add("active"); startStudy(param, parts[2]); }
+  else if (page === "doubts") { $("#view-doubts").classList.add("active"); loadDoubts(); }
   else if (page === "chat") { $("#view-chat").classList.add("active"); loadChat(); }
   else if (page === "review") { $("#view-review").classList.add("active"); loadReview(); }
   else if (page === "profile") { $("#view-profile").classList.add("active"); loadProfile(); }
   else { $("#view-course").classList.add("active"); loadCourse(); }
+  refreshNodes();
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
@@ -51,10 +53,7 @@ async function loadStatus() {
       pill.className = "statuspill off";
       const d = $("#chatDiag");
       d.style.display = "block";
-      d.innerHTML = "<b>离线原因自检（服务器实时结果）：</b><br>" +
-        "· 项目根目录有 .env 文件吗：<b>" + (s.env_file_present ? "有" : "没有 ← 先把 .env.example 复制改名为 .env（别存成 .env.txt），放在有 README 的那一层") + "</b><br>" +
-        "· key 读到了吗：<b>" + (s.key_configured ? "已读到" : "没读到 ← 打开 .env 检查 LLM_API_KEY= 后面有没有粘上 key") + "</b><br>" +
-        "· 改完 .env 必须<b>重启服务</b>再刷新本页；若你打开的是手机演示卡，那个版本就固定是离线的，请用服务器版网址打开。";
+      d.textContent = "当前使用离线引导。检索依据不足时会明确说明，问题仍可记入疑问仓。";
     }
   } catch (e) { pill.textContent = "AI 老师：状态未知"; }
 }
@@ -100,14 +99,15 @@ async function loadCourse() {
 }
 
 /* ---------------- study page ---------------- */
-async function startStudy(conceptId) {
+async function startStudy(conceptId, focus) {
   const c = concepts[conceptId];
   if (!c) { location.hash = "#/course"; return; }
   $("#studyGoal").hidden = false;
   $("#studyTitle").textContent = c.title;
   $("#studyGoal").textContent = "要点：" + c.key_points.join("；");
+  $("#studyMark").replaceChildren();
   $("#qcard").innerHTML = "<p class=\"empty\">正在准备题目…</p>";
-  const res = await post("/api/sessions", { student: student(), concept_id: conceptId });
+  const res = await post("/api/sessions", { student: student(), concept_id: conceptId, focus });
   sessionId = res.session.id;
   curStage = res.stage || "diagnose";
   introThen(res);
@@ -125,6 +125,7 @@ function stageUI(stage, done) {
   });
 }
 function showQuestion(q, stage) {
+  studyMark(q);
   curQ = q; curStage = stage || curStage; selOpt = null; conf = null;
   stageUI(curStage, false);
   if (!q) { showDone(null); return; }
@@ -203,6 +204,7 @@ async function doSubmit(body) {
 }
 function showDone(mastery, result = {}) {
   stageUI("test", true);
+  studyMark(curQ);
   const labels = { mastered: "🏆 真正掌握了", passed_with_help: "🟡 帮助下通过", needs_review: "🔴 需要复习" };
   const notes = {
     mastered: "独立测验全对、基本没靠提示——这一站过关，去课程页看看下一站。",
@@ -218,6 +220,7 @@ function showDone(mastery, result = {}) {
 
 /* ---------------- chat page ---------------- */
 async function loadChat() {
+  await populateChat();
   if (chatLoadedFor === student()) return;
   chatLoadedFor = student();
   const box = $("#chatlog"); box.innerHTML = "";
@@ -238,12 +241,14 @@ async function sendChat() {
   addMsg("me", text); inp.value = "";
   $("#chatsend").disabled = true;
   try {
-    const d = await post("/api/chat", { student: student(), message: text });
+    const d = await post("/api/chat", { student: student(), message: text, node_id: $("#chatTarget").value || null });
     let extra = d.mode === "offline" ? "\n（当前是离线模板引导；页面顶部有离线原因自检）" : "";
     if ((d.sources || []).length) {
       extra += "\n\n📚 本次回答依据：" + d.sources.map((s, i) => "[" + (i + 1) + "] " + s.source).join("；");
     }
-    addMsg("ai", d.reply + extra);
+    addMsg("ai", d.reply + extra + (d.saved_node ? "\n已记入疑问仓 · " + nodeName(d.saved_node) : "\n还未归类，可在下方指定子点。"));
+    if (!d.saved_node) offerCapture(text);
+    refreshNodes();
   } catch (e) { addMsg("ai", "网络有点问题，等下再问我一次。"); }
   $("#chatsend").disabled = false;
   loadStatus();

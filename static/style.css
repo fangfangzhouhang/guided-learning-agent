@@ -87,3 +87,24 @@ textarea.txtin{min-height:90px;resize:vertical}
 .empty{color:var(--muted);font-size:14px}
 footer{max-width:960px;margin:0 auto;padding:0 16px 26px;color:var(--muted);font-size:12px;line-height:1.6}
 @media(max-width:640px){.logo small{display:none}nav.mainnav a{padding:6px 10px}.chatwrap{height:calc(100vh - 270px)}}
+
+/* Doubts and short review sessions */
+.markForm,.chatTarget{display:flex;align-items:end;gap:10px;flex-wrap:wrap;background:white;border:1px solid var(--line);border-radius:14px;padding:14px;margin:10px 0;font-size:13px}
+.markForm label,.chatTarget{color:var(--muted)}
+.markForm .grow{flex:1 1 165px}
+.markForm select,.markForm input,.chatTarget select{display:block;font:inherit;padding:9px;border:1px solid #bdd0c6;background:#fff;border-radius:8px;color:var(--ink);max-width:100%;width:100%;margin-top:4px}
+.markForm output{color:var(--brand-dark)}
+#studyMark details, .doubt details{margin:14px 0}
+summary{color:var(--brand-dark);cursor:pointer;line-height:1.6;font-size:14px}
+#replayBody{scroll-margin-top:180px;margin:14px 0}
+#doubtList h2{font-size:18px}
+#doubtList small,.cardTop{color:var(--muted);font-size:12px;font-weight:400}
+.cardTop{display:flex;align-items:center;justify-content:space-between;margin-bottom:12px}
+.doubt{overflow-wrap:anywhere;font-size:13px}
+.doubt h3{margin:6px 0}
+.doubt .btn{margin-top:8px}
+.chatTarget{align-items:center}
+.chatTarget select{width:auto}
+#replayBody label.opt{display:block}
+#replayBody .prompt{margin:14px 0}
+@media(max-width:640px){.topbar-in{gap:6px}.logo{font-size:16px}nav.mainnav{margin:0;gap:1px;flex-wrap:wrap}nav.mainnav a{padding:6px 8px;font-size:13px}.namebar span:last-child{display:none}.chatwrap{height:calc(100dvh - 340px);min-height:260px}}

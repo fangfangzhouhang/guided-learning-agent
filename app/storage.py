@@ -57,6 +57,20 @@ def init_db() -> None:
                 student TEXT, node TEXT, status TEXT, epoch INTEGER, evidence TEXT,
                 PRIMARY KEY(student,node)
             );
+            CREATE TABLE IF NOT EXISTS node_cards (
+                student TEXT, node TEXT, due REAL NOT NULL, card TEXT NOT NULL DEFAULT '{}',
+                attempts INTEGER NOT NULL DEFAULT 0, last_qid TEXT, token TEXT UNIQUE, pending TEXT,
+                PRIMARY KEY(student,node)
+            );
+            CREATE TABLE IF NOT EXISTS doubts (
+                id INTEGER PRIMARY KEY, student TEXT, node TEXT, source TEXT, reason TEXT,
+                note TEXT, question_id TEXT, misconception TEXT, created_at REAL
+            );
+            CREATE INDEX IF NOT EXISTS doubts_by_student ON doubts(student,node,id);
+            CREATE TABLE IF NOT EXISTS replay_log (
+                token TEXT PRIMARY KEY, student TEXT, node TEXT, qid TEXT,
+                correct INTEGER, outcome TEXT, due REAL, created_at REAL, misconception TEXT
+            );
             CREATE TABLE IF NOT EXISTS sessions (
                 id TEXT PRIMARY KEY,
                 student TEXT NOT NULL,
@@ -114,10 +128,12 @@ def init_db() -> None:
             conn.execute("ALTER TABLE sessions ADD COLUMN weak INTEGER NOT NULL DEFAULT 0")
 
 
-    from . import evidence
+    from . import evidence, replay
     with transaction() as db:
         if db.execute("INSERT OR IGNORE INTO migrations VALUES ('nodes-v1')").rowcount:
             evidence.backfill(db)
+        if db.execute("INSERT OR IGNORE INTO migrations VALUES ('doubts-v1')").rowcount:
+            replay.backfill(db)
 
 
 def node_states(student):
@@ -291,6 +307,10 @@ def misconception_counts(student: str) -> dict[str, int]:
         code = json.loads(r["payload"]).get("misconception")
         if code:
             counts[code] = counts.get(code, 0) + 1
+    with _conn() as conn:
+        for row in conn.execute("SELECT misconception FROM replay_log WHERE student=? "
+                                "AND misconception IS NOT NULL", (student,)):
+            counts[row[0]] = counts.get(row[0], 0) + 1
     return counts
 
 

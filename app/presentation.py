@@ -34,6 +34,11 @@ def restore(session_id: str, payload: dict) -> dict:
     supplied_id = out.pop("question_id", None)
     if supplied_id is not None and supplied_id != q["id"]:
         raise ValueError("stale question_id")
+    return restore_item(session_id, q, out)
+
+
+def restore_item(session_id, q, payload):
+    out = dict(payload)
     if q.get("type", "mcq") == "mcq":
         idx = out.get("option_index")
         size = len(q["options"])

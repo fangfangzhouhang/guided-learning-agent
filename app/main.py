@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 import time
 
-from . import knowledge, llm, presentation, review, storage, tutor
+from . import knowledge, llm, presentation, replay, review, skills, storage, tutor
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -40,7 +40,26 @@ class AnswerIn(BaseModel):
     confidence: int | None = Field(default=None, ge=1, le=5)
 
 
+class Learner(BaseModel):
+    student: str = Field(min_length=1, max_length=40, pattern=r"\S")
+
+
+class ReplayIn(Learner):
+    node_id: str
+
+
+class MarkIn(ReplayIn):
+    reason: str
+    note: str = Field(default="", max_length=2000)
+    question_id: str | None = None
+
+
+class ReplayAnswer(Learner, AnswerIn):
+    pass
+
+
 class ChatIn(BaseModel):
+    node_id: str | None = None
     student: str = Field(min_length=1, max_length=40)
     message: str = Field(min_length=1, max_length=2000)
 
@@ -93,7 +112,41 @@ def reviews(student: str):
 
 @app.post("/api/chat")
 def chat(payload: ChatIn):
-    return tutor.teacher_chat(payload.student.strip(), payload.message.strip())
+    try:
+        return tutor.teacher_chat(payload.student.strip(), payload.message.strip(), payload.node_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.get("/api/doubts/{student}")
+def doubts(student: str):
+    return {"cards": replay.queue(student), "nodes": [replay.location(k) for k in skills.NODES],
+            "scheduler": review.scheduler_name()}
+
+
+@app.post("/api/doubts")
+def mark(payload: MarkIn):
+    try:
+        return replay.capture(payload.student.strip(), payload.node_id, payload.reason,
+                              payload.note, question_id=payload.question_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/replays")
+def start_replay(payload: ReplayIn):
+    try:
+        return replay.start(payload.student.strip(), payload.node_id)
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
+
+
+@app.post("/api/replays/{token}/answer")
+def replay_answer(token: str, payload: ReplayAnswer):
+    try:
+        return replay.submit(payload.student.strip(), token, payload.model_dump())
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.get("/api/chat/{student}")

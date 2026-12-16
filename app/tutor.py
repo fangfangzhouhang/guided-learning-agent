@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-from . import elo, evidence, grounding, knowledge, llm, review, skills, storage
+from . import elo, evidence, grounding, knowledge, llm, replay, review, skills, storage
 
 
 # ---------- session flow ----------
@@ -148,6 +148,9 @@ def _apply(session, question, payload, correct, misconception, extra):
             correct = False
     key = skills.owner(cid, qid, misconception)
     epoch = evidence.observe(student, key, correct)
+    if key and not correct:
+        replay.capture(student, key, "mistake", source="answer", question_id=qid,
+                       misconception=misconception)
     confidence = payload.get("confidence")
     record = {"stage": stage, "question_id": qid, "node_id": key, "correct": correct,
               "misconception": misconception, "confidence": confidence, "epoch": epoch,
@@ -173,6 +176,8 @@ def _apply(session, question, payload, correct, misconception, extra):
             _advance(session, result, "test", idx, "已记录，继续下一道独立测验。")
         else:
             status, proof, nodes = evidence.decide(session, answers)
+            for node_id in nodes:
+                replay.ensure_card(student, node_id)
             storage.update_session(sid, status="completed")
             storage.set_mastery(student, cid, status, proof)
             review.record_result(student, cid, status, proof)
@@ -328,10 +333,13 @@ def _retrieval_query(student: str, message: str) -> str:
     return message
 
 
-def teacher_chat(student: str, message: str) -> dict:
+def teacher_chat(student: str, message: str, node_id=None) -> dict:
+    node_id = node_id or replay.infer(message)
+    if node_id:
+        replay.capture(student, node_id, "question", message, source="chat")
     storage.add_chat_message(student, "user", message)
     history = storage.recent_chat(student, limit=10)
     reply = grounding.answer(student, message, _teacher_system_prompt(student), history,
                              _retrieval_query(student, message))
     storage.add_chat_message(student, "assistant", reply["reply"])
-    return reply
+    return {**reply, "saved_node": node_id}

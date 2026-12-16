@@ -28,7 +28,7 @@ GRAPH = (
     Node("ports", "amp_metrics", "输入与输出的加载效应", ("current",),
          ("am_d1", "am_g1", "am_g2"), ("am_g2", "am_g1", "am_d1"), ("ri_myth", "ro_myth"), True),
     Node("band", "amp_metrics", "识别通频带", ("ports",), ("am_t1",),
-         ("cc_g1", "cc_g2"), ()),
+         ("cc_g1",), ()),
     Node("bias", "q_point", "估算偏置与直流边界", ("current",),
          ("q_g1", "q_g2", "q_t1", "q_t2"), ("q_g1", "q_d1"), ("ac_dc_mix",), True),
     Node("stability", "q_point", "追踪发射极负反馈", ("bias",),
@@ -97,8 +97,10 @@ def public(question, cid):
         out["node_id"] = key
         if NODES[key].example and ITEMS[question["id"]][1] == "guided":
             out["example"] = NODES[key].example
-    if question["id"] == "basics_t1":
+    if cid == "bjt_basics" and question["id"] == "basics_t1":
         out["work"] = "VBC（V）"
+    if question["id"] == "dis_g2":
+        out["context"] = "观察 NPN 共射级的输出电压，结合工作区边界分析。"
     if question["id"] == "ce_g1":
         out["context"] = "原电路条件：β = 50，rbe = 1.35 kΩ，Rc = 4 kΩ。"
     if question["id"] == "q_t2":
@@ -132,7 +134,8 @@ def select_guided(student, cid, code, focus, done):
             difficulty = 1200.0
         # Preserve fixed order for packs without an index.
         rank = (-hit, -target, -history, abs(ability - difficulty), i) if node else (i,)
-        reason = "diagnosis" if hit else "focus" if target else "history" if history else "elo"
+        reason = ("diagnosis" if hit else "focus" if target else "history" if history
+                  else "elo" if samples >= 3 and experience >= 3 else "course")
         candidates.append((rank, i, {"question_id": qid, "reason": reason, "code": code,
                                       "history": history, "ability": ability, "difficulty": difficulty}))
     if not candidates:

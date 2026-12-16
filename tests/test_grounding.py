@@ -39,3 +39,13 @@ def test_grounded_reply_cites_evidence(monkeypatch):
     result = grounding.answer("s", "问题", "教师规则", [], "问题")
     assert result["sources"] == [{"source": "课程概述", "score": 0.9}]
     assert "相关资料" in captured[0] and "[1]" in captured[0]
+
+
+def test_uncited_or_invalid_citation_is_not_released(monkeypatch):
+    monkeypatch.setattr(rag, "available", lambda: True)
+    monkeypatch.setattr(rag, "retrieve", lambda q: [
+        {"source": "课程概述", "text": "已检索到资料", "score": 0.9}])
+    for bad in ["无编号的猜测", "猜测[9]", "猜测[1][2]"]:
+        monkeypatch.setattr(llm, "teacher_chat", lambda *_: bad)
+        out = grounding.answer("s", "问题", "", [], "问题")
+        assert "猜测" not in out["reply"] and "[1]" in out["reply"]

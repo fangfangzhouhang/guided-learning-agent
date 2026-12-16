@@ -89,15 +89,21 @@ def queue(student, now=None):
                 for r in db.execute("SELECT * FROM node_cards WHERE student=? ORDER BY due,node", (student,))]
 
 
-def _pick(db, student, key, last):
+def _studied(db, student):
+    return {json.loads(r[0]).get("question_id") for r in db.execute(
+        "SELECT e.payload FROM events e JOIN sessions s ON e.session_id=s.id "
+        "WHERE s.student=? AND e.kind='answer'", (student,))}
+
+
+def _pick(db, student, key, last, studied):
     origin = db.execute("SELECT question_id FROM doubts WHERE student=? AND node=? "
                         "AND question_id IS NOT NULL ORDER BY id DESC LIMIT 1", (student, key)).fetchone()
     avoid = origin[0] if origin else None
     pool = skills.NODES[key].practice
     # Prefer a different task, then the least recently practised one.
     seen = {r[0]: r[1] for r in db.execute("SELECT qid,max(rowid) FROM replay_log "
-                                          "WHERE student=? AND node=? GROUP BY qid", (student, key))}
-    return min(pool, key=lambda q: (q == last, q == avoid, seen.get(q, 0)))
+                                          "WHERE student=? GROUP BY qid", (student,))}
+    return min(pool, key=lambda q: (q == last, q == avoid, q in studied or q in seen, seen.get(q, 0)))
 
 
 def start(student, node_id):
@@ -105,7 +111,8 @@ def start(student, node_id):
         card = db.execute("SELECT * FROM node_cards WHERE student=? AND node=?", (student, node_id)).fetchone()
         if not card:
             raise ValueError("尚未安排这个子点")
-        qid = card["pending"] or _pick(db, student, node_id, card["last_qid"])
+        studied = _studied(db, student)
+        qid = card["pending"] or _pick(db, student, node_id, card["last_qid"], studied)
         token = card["token"] or uuid.uuid4().hex
         db.execute("UPDATE node_cards SET token=?,pending=? WHERE student=? AND node=?",
                    (token, qid, student, node_id))
@@ -114,7 +121,7 @@ def start(student, node_id):
                               (student, qid)).fetchone()
         public = presentation.present({"session": {"id": token}, "question": skills.public(q, cid)})
         return {**location(node_id), "token": token, "question": public["question"],
-                "kind": "repeat" if repeated else
+                "kind": "repeat" if repeated or qid in studied else
                         "transfer" if skills.OWNER[qid] != node_id else "practice",
                 "application": skills.NODES[skills.OWNER[qid]].title}
 
@@ -142,7 +149,11 @@ def submit(student, token, payload, now=None):
         if not correct:
             capture(student, key, "mistake", source="replay", question_id=qid, misconception=code, now=now)
             # Invalidate the skill actually probed, not an unrelated transfer target.
-            evidence.observe(student, skills.OWNER[qid], False)
+            actual = skills.owner(skills.ITEMS[qid][0], qid, code)
+            evidence.observe(student, actual, False)
+            if actual != key:
+                capture(student, actual, "mistake", source="replay", question_id=qid,
+                        misconception=code, now=now)
         outcome = "good" if correct else "again"
         state, due = review.schedule(json.loads(card["card"]), outcome, now)
         db.execute("UPDATE node_cards SET card=?,due=?,attempts=attempts+1,last_qid=?,token=NULL,"

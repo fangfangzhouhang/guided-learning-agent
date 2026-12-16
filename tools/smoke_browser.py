@@ -62,11 +62,22 @@ def walk(page, base, width, out):
     page.click('[data-nav="doubts"]')
     page.locator(".doubt").filter(has_text="为什么会受限").locator("button").click()
     page.locator("#replayBody h3").filter(has_text="关联应用").wait_for()
-    page.locator("#replayBody label.opt").first.click()
+    page.locator("#replayBody label.opt").filter(has_text="底部").first.click()
     page.click("#replayBody button.btn:not(.ghost)")
     page.locator("#replayBody").filter(has_text="已重新排期").wait_for()
+    page.click('[data-nav="course"]')
+    page.locator('#branch-region[data-status="mastered"] .flag').wait_for()
+    assert page.locator(".branch").count() == 14
+    assert page.locator('#branch-current[data-status="hold"]').count() == 1
+    assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
+    if out:
+        page.screenshot(path=str(out / f"framework-{width}.png"))
+    page.click("#branch-current small a")
+    page.locator("#branch-region.located").wait_for()
+    page.click("#branch-region .flag")
+    page.locator(".doubt.located").wait_for()
     assert not errors, errors
-    print(f"{width}px: lesson, circuit, mark, assessment, transfer, reschedule OK")
+    print(f"{width}px: lesson, circuit, mark, assessment, transfer, reschedule, framework OK")
 
 
 def main():

@@ -34,7 +34,8 @@ function route() {
   else if (page === "review") { $("#view-review").classList.add("active"); loadReview(); }
   else if (page === "profile") { $("#view-profile").classList.add("active"); loadProfile(); }
   else { $("#view-course").classList.add("active"); loadCourse(); }
-  refreshNodes();
+  if (!["chat", "doubts"].includes(page)) refreshNodes();
+  refreshDueBadge();
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
@@ -66,49 +67,28 @@ async function loadCourse() {
     $("#courseTitle").textContent = courseData.title || "三极管放大电路";
     concepts = {}; courseData.concepts.forEach(c => concepts[c.id] = c);
   }
-  const prog = await api("/api/progress/" + encodeURIComponent(student()));
-  const prof = await api("/api/profile/" + encodeURIComponent(student()));
-  const total = courseData.concepts.length;
-  const mastered = courseData.concepts.filter(c => (prog.mastery[c.id] || {}).status === "mastered").length;
-  $("#courseBar").style.width = (total ? mastered / total * 100 : 0) + "%";
-  $("#courseBarMeta").textContent = "已真正掌握 " + mastered + " / " + total + " 个知识点（以无提示独立测验全对为准）";
-  try {
-    const rv = await api("/api/reviews/" + encodeURIComponent(student()));
-    const banner = $("#dueBanner");
-    if (rv.due && rv.due.length) {
-      banner.style.display = "block";
-      banner.innerHTML = "⏰ <b>" + rv.due.length + " 个知识点到期该复测了：</b>" +
-        rv.due.map(x => esc(x.title)).join("、") + " —— <a href=\"#/review\">去复习</a>";
-    } else { banner.style.display = "none"; }
-  } catch (e) { /* banner is best-effort */ }
-  const tip = $("#nextTip"), rec = prof.recommendation || {};
-  if (rec.concept_id) {
-    tip.style.display = "block";
-    tip.innerHTML = "🎯 <b>下一步建议：</b>" + rec.reason + " —— <a href=\"#/study/" + rec.concept_id + "\">去学「" + (concepts[rec.concept_id] || {}).title + "」</a>";
-  } else { tip.style.display = "block"; tip.textContent = "🏆 " + (rec.reason || "这一章都学过了"); }
-  $("#conceptGrid").innerHTML = courseData.concepts.map((c, i) => {
-    const m = prog.mastery[c.id] || {};
-    const chip = m.status === "mastered" ? "<span class=\"chip mastered\">已掌握</span>"
-      : m.status === "passed_with_help" ? "<span class=\"chip help\">靠提示通过 · 待复测</span>"
-      : m.status === "needs_review" ? "<span class=\"chip review\">需要复习</span>"
-      : "<span class=\"chip\">未开始</span>";
-    const btn = m.status === "mastered" ? "再练一次" : (m.status ? "继续学习" : "开始学习");
-    return "<div class=\"concept-card\"><div class=\"idx\"><span class=\"chip\">第 " + (i + 1) + " 站</span>" + chip + "</div>" +
-      "<h3>" + c.title + "</h3><p>" + c.summary + "</p>" +
-      "<button class=\"btn\" onclick=\"location.hash='#/study/" + c.id + "'\">" + btn + "</button></div>";
-  }).join("");
+  const who = student(), id = encodeURIComponent(who);
+  const [data, prof, reviews] = await Promise.all([
+    api("/api/framework/" + id), api("/api/profile/" + id), api("/api/reviews/" + id)
+  ]);
+  if (who !== student()) return;
+  nodeCatalog = data.nodes;
+  renderFramework(data, prof.recommendation, reviews);
 }
 
 /* ---------------- study page ---------------- */
 async function startStudy(conceptId, focus) {
+  const who = student();
   const c = concepts[conceptId];
+  locateQuestion({node_id: focus});
   if (!c) { location.hash = "#/course"; return; }
   $("#studyGoal").hidden = false;
   $("#studyTitle").textContent = c.title;
-  $("#studyGoal").textContent = "要点：" + c.key_points.join("；");
+  $("#studyGoal").textContent = "先判断，再练习。进入测验后独立作答，中途问老师会标记为有帮助。";
   $("#studyMark").replaceChildren();
   $("#qcard").innerHTML = "<p class=\"empty\">正在准备题目…</p>";
   const res = await post("/api/sessions", { student: student(), concept_id: conceptId, focus });
+  if (who !== student() || !location.hash.startsWith("#/study/" + conceptId)) return;
   sessionId = res.session.id;
   exampleShown = false;
   curStage = res.stage || "diagnose";
@@ -127,6 +107,7 @@ function stageUI(stage, done) {
   });
 }
 function showQuestion(q, stage) {
+  locateQuestion(q);
   studyMark(q);
   if (q?.example === "load-line" && !exampleShown && stage === "guided") {
     exampleShown = true;
@@ -192,14 +173,17 @@ async function doSubmit(body) {
     body.work = $("#work").valueAsNumber;
   }
   if (conf) body.confidence = conf;
+  const submitted = sessionId;
   const btn = $("#submitBtn"); if (btn) btn.disabled = true;
   let d;
   try { d = await post("/api/sessions/" + sessionId + "/answer", body); }
   catch (e) { if (btn) btn.disabled = false; return alert("提交失败，请重试"); }
+  if (sessionId !== submitted || !btn?.isConnected) return;
   const fb = $("#fb");
   fb.className = "feedback " + (d.correct ? "ok" : "bad");
   document.querySelectorAll("#qcard button").forEach(b => b.disabled = true);
   let html = "<div class=\"fb-title\">" + (d.correct ? "✅ 答对了" : "❌ 这次没对") + "</div>" + (d.feedback || "");
+  if (!d.correct && d.node_id) html += "\n已记入疑问仓 · " + esc(nodeName(d.node_id));
   if (d.judge_feedback) html += "\n\n老师点评：" + esc(d.judge_feedback);
   if (d.explanation) html += "\n\n解析：" + d.explanation;
   if (d.calibration) html += "\n\n" + d.calibration;
@@ -216,21 +200,17 @@ async function doSubmit(body) {
 function showDone(mastery, result = {}) {
   stageUI("test", true);
   studyMark(curQ);
-  const labels = { mastered: "🏆 真正掌握了", passed_with_help: "🟡 帮助下通过", needs_review: "🔴 需要复习" };
-  const notes = {
-    mastered: "独立测验全对、基本没靠提示——这一站过关，去课程页看看下一站。",
-    passed_with_help: "测验答对了，但用了较多提示或有薄弱题。过段时间不看提示再自测一次，全对才算扎实。",
-    needs_review: "测验没有全对，卡点已经记进你的画像。先去「问老师」把卡点问透，再回来复测。"
-  };
+  const labels = { mastered: "本站独立测验通过", passed_with_help: "本轮练习通过", needs_review: "🔴 需要复习" };
   $("#qcard").innerHTML = "<div class=\"done-panel\"><div class=\"big\">" + (labels[mastery] || "本轮完成") + "</div>" +
-    "<p>" + esc(result.feedback || notes[mastery] || "") + "</p>" +
+    "<p>" + esc(result.feedback || "") + "</p>" +
     (result.nodes?.region ? "<p class='nodeResult'>NPN 工作区 · " +
       (result.nodes.region.status === "mastered" ? "判区与演算均有独立证据" :
        result.nodes.region.status === "needs_review" ? "需复习，检查电压差的方向和判区" :
        "待补证，需新的无提示首答") + "</p>" : "") +
     (result.solutions || []).map(x => "<p>" + esc(x) + "</p>").join("") +
     "<div class=\"row\" style=\"justify-content:center\"><button class=\"btn\" onclick=\"location.hash='#/course'\">返回课程</button>" +
-    "<button class=\"btn ghost\" onclick=\"location.hash='#/chat'\">去问老师</button></div></div>";
+    "<a class='btn ghost' href='#/doubts'>查看疑问仓</a><a class='btn ghost' href='#/chat'>去问老师</a></div></div>";
+  refreshNodes();
 }
 
 /* ---------------- chat page ---------------- */
@@ -252,15 +232,18 @@ function addMsg(who, text) {
   $("#chatlog").appendChild(d); $("#chatlog").scrollTop = 1e9;
 }
 async function sendChat() {
+  const who = student();
   const inp = $("#chatin"); const text = inp.value.trim(); if (!text) return;
   addMsg("me", text); inp.value = "";
   $("#chatsend").disabled = true;
   try {
     const d = await post("/api/chat", { student: student(), message: text, node_id: $("#chatTarget").value || null });
+    if (who !== student()) { $("#chatsend").disabled = false; return; }
     let extra = d.mode === "offline" ? "\n（当前是离线模板引导；页面顶部有离线原因自检）" : "";
     if ((d.sources || []).length) {
       extra += "\n\n📚 本次回答依据：" + d.sources.map((s, i) => "[" + (i + 1) + "] " + s.source).join("；");
     }
+    if (d.test_assisted) extra += "\n测验期间问老师，本轮已标记为有帮助。";
     addMsg("ai", d.reply + extra + (d.saved_node ? "\n已记入疑问仓 · " + nodeName(d.saved_node) : "\n还未归类，可在下方指定子点。"));
     if (!d.saved_node) offerCapture(text);
     refreshNodes();
@@ -295,7 +278,7 @@ async function loadReview() {
 
 async function loadProfile() {
   const p = await api("/api/profile/" + encodeURIComponent(student()));
-  const state = { mastered: "✅ 已掌握", passed_with_help: "🟡 帮助下通过", needs_review: "🔴 待复习" };
+  const state = { mastered: "本站测验通过", passed_with_help: "本轮练习通过", needs_review: "🔴 待复习" };
   const entries = Object.entries(p.mastery || {});
   let html = "<div class=\"pcard\"><h3>📊 掌握情况</h3>" + (entries.length
     ? "<ul>" + entries.map(([cid, m]) => "<li>" + ((concepts[cid] || {}).title || cid) + "：" + (state[m.status] || m.status) +
@@ -323,4 +306,12 @@ async function refreshDueBadge() {
 }
 
 /* ---------------- boot ---------------- */
-(async () => { await loadStatus(); await loadCourse(); await refreshDueBadge(); route(); })();
+(async () => {
+  await Promise.all([loadStatus(), loadCourse()]);
+  if (!location.hash || location.hash.startsWith("#/course")) {
+    $("#view-course").classList.add("active");
+    $('[data-nav="course"]').classList.add("active");
+    refreshDueBadge();
+    refreshNodes();
+  } else route();
+})();

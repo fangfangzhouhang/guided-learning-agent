@@ -86,6 +86,12 @@ def course():
                                 "courses": knowledge.list_courses()}
 
 
+@app.get("/api/framework/{student}")
+def framework(student: str):
+    with storage.transaction():
+        return tutor.framework(student)
+
+
 @app.get("/api/progress/{student}")
 def progress(student: str):
     return {"student": student, "mastery": storage.get_progress(student)}

@@ -34,7 +34,7 @@ def answer(student, message, system, history, query):
         reply = None
     public = [{"source": s["source"], "score": s["score"]} for s in sources]
     cites = re.findall(r"\[(\d+)\]", reply or "")
-    if not cites or any(not 1 <= int(i) <= len(sources) for i in cites):
+    if not cites or any(len(i) > 4 or not 1 <= int(i) <= len(sources) for i in cites):
         return {"reply": f"参照[1]（{sources[0]['source']}），先写出已知量和你卡住的那一步。",
                 "mode": "offline", "sources": public}
     return {"reply": reply, "mode": "llm", "sources": public}

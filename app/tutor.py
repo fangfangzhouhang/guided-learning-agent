@@ -69,10 +69,24 @@ def _request_hint(session_id: str) -> dict:
                 for e in events)
     level = 1 + sum(e["kind"] == "hint_requested" and
                     e["payload"].get("question_id") == question["id"] for e in events)
-    storage.record_event(session_id, "hint_requested", {"stage": session["stage"], "count": hints_used + 1, "question_id": question["id"]})
+    storage.record_event(session_id, "hint_requested", {
+        "stage": session["stage"], "count": hints_used + 1, "question_id": question["id"]})
     storage.update_session(session_id, hints_used=hints_used + 1)
-    if level == 1 or not tried:
-        return {"hint_level": 1, "hint": question["hint1"], "demonstration": None}
+    if level == 1:
+        # Some legacy first hints quote the correct option. Keep the prompt
+        # intact and ask for the direction of change before the first attempt.
+        directions = {
+            "am_g1": "把输出端画成电压源串联 Ro。RL 上分到的电压由哪两个电阻决定？",
+            "dis_g2": "先确认纵轴是电压。管子趋向饱和时，集电极电阻上的压降如何变化？",
+            "cc_g2": "把基极视为交流地，沿着射极电位、基射电压和集电极压降逐步判断方向。",
+        }
+        return {"hint_level": 1, "hint": directions.get(question["id"], question["hint1"]),
+                "demonstration": None}
+    if not tried:
+        guide = {"mcq": "先排除一项，指出它违反了哪个条件，再选剩余项。",
+                 "numeric": "把所有已知量换成对应单位，先估数量级，再代入。",
+                 "explain": "先写变化的起点和终点，再把每一步的增减方向补齐。"}
+        return {"hint_level": 2, "hint": guide[question.get("type", "mcq")], "demonstration": None}
     return {"hint_level": 2, "hint": question.get("hint2", question["hint1"]),
             "demonstration": question.get("demonstration")}
 
@@ -167,8 +181,9 @@ def _apply(session, question, payload, correct, misconception, extra):
     if extra:
         result["judge_feedback"] = extra
     if misconception:
-        result["misconception_text"] = knowledge.get_concept(cid)["misconceptions"].get(
-            misconception, "需要再核对推导")
+        result["misconception_text"] = next(
+            (c["misconceptions"][misconception] for c in knowledge.CONCEPTS.values()
+             if misconception in c["misconceptions"]), "需要再核对推导")
     if test:
         answers = [a for a in prior if a["stage"] == "test"] + [record]
         idx = session["q_index"] + 1
@@ -205,7 +220,8 @@ def _apply(session, question, payload, correct, misconception, extra):
             why = {"diagnosis": "先练与你刚才的误区对应的步骤。",
                    "focus": "先练你选中的子知识点。",
                    "history": "先复查过去容易出错的步骤。",
-                   "elo": "接下来做一道与你当前水平匹配的练习。"}
+                   "elo": "接下来做一道与你当前水平匹配的练习。",
+                   "course": "按课程顺序继续，换个角度试一试。"}
             _advance(session, result, "guided", idx, why[trace["reason"]])
         else:
             _advance(session, result, "test", 0, "进入独立测验。提示已关闭，同题只有第一次提交能作为证据。")
@@ -261,7 +277,9 @@ def profile(student: str) -> dict:
     for row in sorted(storage.all_question_ratings(), key=lambda r: -r["rating"]):
         cid, qid = row["entity_id"].split("/", 1)
         try:
-            q = next(q for st in ("diagnose", "guided", "test")
+            if any(q["id"] == qid for q in knowledge.get_concept(cid)["questions"]["test"]):
+                continue  # The public leaderboard must never preview independent items.
+            q = next(q for st in ("diagnose", "guided")
                      for q in knowledge.get_concept(cid)["questions"][st]
                      if q["id"] == qid)
             title = q["prompt"].split("（")[0][:40]
@@ -337,9 +355,34 @@ def teacher_chat(student: str, message: str, node_id=None) -> dict:
     node_id = node_id or replay.infer(message)
     if node_id:
         replay.capture(student, node_id, "question", message, source="chat")
-    storage.add_chat_message(student, "user", message)
+    # A second tab may open chat mid-assessment. Assistance in that window
+    # is conservative: it cannot turn the live test into independent evidence.
+    with storage.transaction() as db:
+        active = db.execute("SELECT id FROM sessions WHERE student=? AND stage='test' "
+                            "AND status='in_progress'", (student,)).fetchall()
+        for row in active:
+            storage.record_event(row["id"], "chat_during_test", {})
+            db.execute("UPDATE sessions SET hints_used=hints_used+1 WHERE id=?", (row["id"],))
+        storage.add_chat_message(student, "user", message)
     history = storage.recent_chat(student, limit=10)
     reply = grounding.answer(student, message, _teacher_system_prompt(student), history,
                              _retrieval_query(student, message))
     storage.add_chat_message(student, "assistant", reply["reply"])
-    return {**reply, "saved_node": node_id}
+    return {**reply, "saved_node": node_id, "test_assisted": bool(active)}
+
+
+def framework(student: str) -> dict:
+    """A projection, not another mastery calculation. Keep due and proof separate."""
+    states = storage.node_states(student)
+    cards = {row["node_id"]: row for row in replay.queue(student)}
+    nodes = []
+    for n in skills.GRAPH:
+        card = cards.get(n.id, {})
+        state = states.get(n.id, {})
+        proof = state.get("evidence", {})
+        nodes.append({**replay.location(n.id), "requires": list(n.requires),
+                      "example": n.example, "status": state.get("status", "unseen"),
+                      "reason": proof.get("reason"), "columns": proof.get("columns", []),
+                      "missing": proof.get("missing", []), "due": card.get("due"),
+                      "ready": card.get("ready", False), "doubts": len(card.get("notes", []))})
+    return {"student": student, "mastery": storage.get_progress(student), "nodes": nodes}

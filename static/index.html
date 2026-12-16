@@ -30,7 +30,7 @@
   <section class="view" id="view-course">
     <div class="hero">
       <h1 id="courseTitle">三极管放大电路</h1>
-      <p>规矩不变：先诊断、再引导练习、最后无提示独立测验——测验过了才算真掌握。不直接给答案，是为了让你真的学会。</p>
+      <p>每站包含两个子点。点击名称，优先练习相关步骤。整站测验和子点证据分开记录，待补证表示还缺有效的独立首答。</p>
       <div class="bar"><i id="courseBar" style="width:0%"></i></div>
       <div class="bar-meta" id="courseBarMeta">正在读取进度…</div>
     </div>
@@ -41,7 +41,7 @@
 
   <!-- 学习页 -->
   <section class="view" id="view-study">
-    <div class="crumb"><a href="#/course">← 返回课程</a></div>
+    <div class="crumb"><a id="studyPath" href="#/course">← 返回课程框架</a></div>
     <div class="study-head">
       <h2 id="studyTitle">知识点</h2>
       <p id="studyGoal"></p>
@@ -78,7 +78,7 @@
   <!-- 复习页 -->
   <section class="view" id="view-review">
     <div class="hero"><h1>间隔复习</h1>
-      <p>每学完一个知识点，系统按遗忘曲线（FSRS）排好下次复测时间——到期不看提示再测一次，通过才算记得牢。</p></div>
+      <p>这里安排整站复习。重做旧题可以练习，但不会产生新的独立证据。子点练习另排在疑问仓。</p></div>
     <div class="nexttip"><a href="#/doubts">查看子点复现和疑问仓 →</a></div>
     <div id="reviewBody"><p class="empty">正在读取…</p></div>
   </section>
@@ -90,6 +90,7 @@
 </main>
 
 <footer>教学决策全部由可解释的规则引擎完成并留痕；大模型只在自由提问和开放题判读时参与。学习记录仅保存在本地服务器。</footer>
+<script src="/static/framework.js"></script>
 <script src="/static/example.js"></script>
 <script src="/static/replay.js"></script>
 <script src="/static/app.js"></script>

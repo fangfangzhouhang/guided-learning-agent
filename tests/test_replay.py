@@ -84,12 +84,20 @@ def test_answer_moves_fsrs_and_retains_source_without_awarding(db):
             assert skills.ITEMS[q["id"]][1] != "test"
             target = next(o["text"] for o in skills.ITEMS[q["id"]][2]["options"]
                           if bool(o["correct"]) == correct)
+            if not correct:
+                assert q["id"] == "basics_d1"
+                assert next(o["misconception"] for o in skills.ITEMS[q["id"]][2]["options"]
+                            if o["text"] == target) == "voltage_amplifier_myth"
             now = deadlines[-1] if deadlines else 1600
             r = replay.submit(who, t["token"], {"option_index": q["options"].index(target)}, now=now)
             assert r["outcome"] == ("good" if correct else "again")
-            assert r["due"] > now and not replay.queue(who, now=now)[0]["ready"]
+            current = next(c for c in replay.queue(who, now=now) if c["node_id"] == "region")
+            assert r["due"] == current["due"] > now and not current["ready"]
             deadlines.append(r["due"])
-        card = replay.queue(who, now=deadlines[-1])[0]
+        cards = {c["node_id"]: c for c in replay.queue(who, now=deadlines[-1])}
+        card = cards["region"]
+        assert cards["current"]["attempts"] == 0
+        assert cards["current"]["notes"][0]["source"] == "replay"
         assert card["ready"] and card["attempts"] == 3
         assert {n["source"] for n in card["notes"]} == {"manual", "replay"}
         assert all(x["status"] != "mastered" for x in storage.node_states(who).values())

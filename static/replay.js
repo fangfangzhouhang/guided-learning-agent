@@ -88,18 +88,20 @@ function renderCards(data) {
   for (const c of data.cards) {
     const card = document.createElement("article");
     card.className = "pcard doubt";
+    if (location.hash === "#/doubts/" + c.node_id) card.classList.add("located");
     const entries = c.notes.map(n => `<li>${when(n.created_at)} · ${originLabels[n.source]} · ${markLabels[n.reason]}
       ${esc(n.question_id)} ${esc(n.misconception || (n.question_id && n.reason === "mistake" ? "错因待查" : ""))}
       ${esc(n.note)}</li>`).join("");
     card.innerHTML = `<div class="cardTop"><span class="chip ${c.ready ? "review" : ""}">${c.ready ? "到期" : "下次"} ${when(c.due)}</span>
       <small>已复现 ${c.attempts} 次</small></div>
-      <a href="#/course">现电</a> / <a href="#/study/${c.concept_id}/${c.node_id}">${esc(c.concept_title)}</a>
+      <a href="#/course/${c.node_id}">现电</a> / <a href="#/study/${c.concept_id}/${c.node_id}">${esc(c.concept_title)}</a>
       <h3>${esc(c.title)}</h3>
       ${entries ? `<details><summary>${c.notes.length} 条记录 · ${esc(c.notes[0].note || markLabels[c.notes[0].reason])}</summary><ul>${entries}</ul></details>` : '<p>课后巩固</p>'}
       <button class="btn ${c.ready ? "" : "ghost"}">${c.ready ? "现在复现" : "提前练习"} →</button>`;
     card.querySelector("button").onclick = () => takeReplay(c.node_id);
     list.append(card);
   }
+  if (!$("#replayBody").childElementCount) list.querySelector(".located")?.scrollIntoView({block:"center"});
 }
 
 async function takeReplay(node_id) {
@@ -113,7 +115,7 @@ async function takeReplay(node_id) {
     `<label class="opt"><input type="radio" name="option" value="${i}" required> ${esc(o)}</label>`).join("") :
     q.type === "numeric" ? `<label>${esc(q.unit || "数值")}<input type="number" step="any" class="numin" name="val" required></label>` :
     '<textarea name="explain" class="txtin" required placeholder="写下推导过程"></textarea>';
-  form.innerHTML = `<a href="#/course">现电</a> / ${esc(r.concept_title)} / ${esc(r.title)}
+  form.innerHTML = `<a href="#/course/${r.node_id}">现电</a> / ${esc(r.concept_title)} / ${esc(r.title)}
     <h3>${r.kind === "repeat" ? "原题巩固 · " + esc(r.application) : r.kind === "transfer" ? "关联应用 · " + esc(r.application) : "原理应用"}</h3>
     <div class="prompt">${esc(q.context)} ${esc(q.prompt)}</div>${inputs}
     <button class="btn">提交复现</button> <button type="button" class="btn ghost">稍后练</button><output></output>`;

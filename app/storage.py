@@ -130,7 +130,6 @@ def init_db() -> None:
         if "weak" not in cols:
             conn.execute("ALTER TABLE sessions ADD COLUMN weak INTEGER NOT NULL DEFAULT 0")
 
-
     from . import evidence, replay
     with transaction() as db:
         if db.execute("INSERT OR IGNORE INTO migrations VALUES ('nodes-v1')").rowcount:

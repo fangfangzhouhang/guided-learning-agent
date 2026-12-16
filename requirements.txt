@@ -1,5 +1,6 @@
 fastapi>=0.110
 uvicorn>=0.29
+httpx>=0.27  # FastAPI demo isolation tests
 pydantic>=2.6
 fsrs==6.3.2
 # V0.5 RAG (optional at runtime: without these, the app runs as before)

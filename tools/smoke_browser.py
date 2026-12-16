@@ -64,6 +64,11 @@ def walk(page, base, width, out):
     page.set_default_timeout(6000)
     page.set_viewport_size({"width": width, "height": 960})
     page.goto(base, wait_until="networkidle")
+    assert page.evaluate("""async () => {
+        await document.fonts.ready;
+        return (await document.fonts.load('16px WebSong', '三极管放大电路')).length > 0 &&
+            getComputedStyle(document.querySelector('body')).fontFamily.startsWith("WebSong");
+    }""")
     assert page.get_attribute("html", "data-theme") == "light"
     assert page.locator("body").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(244, 247, 244)"
     palette(page, "dark")

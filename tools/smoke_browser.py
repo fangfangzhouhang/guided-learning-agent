@@ -208,9 +208,28 @@ def walk(page, base, width, out):
                           ("profile", "#profileBody .pcard h3")]:
         page.click(f'[data-nav="{tab}"]')
         page.locator(selector).first.wait_for()
+        if tab == "chat":
+            page.locator(".starterQuestions button").first.wait_for()
         if out:
             page.screenshot(path=str(out / f"{tab}-dark-{width}.png"))
         check_contrast(page, selector)
+        if tab == "chat":
+            calls = []
+            def example_answer(route):
+                calls.append(route.request.post_data_json)
+                route.fulfill(json={"reply": "先比较电极电位。[1]", "sources": [{"source": "课程示例"}],
+                                    "saved_node": "region", "mode": "offline"})
+            page.route("**/api/chat", example_answer)
+            page.locator(".starterQuestions button").nth(1).click()
+            assert "NPN" in page.input_value("#chatin")
+            assert page.input_value("#chatTarget") == "region" and not calls
+            page.click("#chatsend")
+            page.click(".chatSources summary")
+            assert len(calls) == 1 and calls[0]["node_id"] == "region"
+            assert "课程示例" in page.inner_text(".chatSources")
+            assert page.get_attribute(".savedQuestion", "href") == "#/doubts/region"
+            assert not page.locator(".waiting").count()
+            page.unroute("**/api/chat", example_answer)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     palette(page, "light")
     page.reload(wait_until="networkidle")

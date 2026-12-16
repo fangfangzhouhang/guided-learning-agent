@@ -64,13 +64,6 @@ async function populateChat() {
   $("#chatTarget").innerHTML = '<option value="">自动识别子点</option>' + nodeOptions();
 }
 
-function offerCapture(text) {
-  const box = document.createElement("div");
-  $("#chatlog").append(box);
-  markForm(box, null, null, text);
-  $("#chatlog").scrollTop = 1e9;
-}
-
 function showReplay(form) {
   $("#doubtList").hidden = $("#markButton").hidden = Boolean(form);
   $("#newMark").hidden = true;

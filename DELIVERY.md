@@ -47,6 +47,15 @@
 
 与基线同命令输出 .venv/step8.json，66 passed，20.02 s，教学 8/8，离线 17/30，逐例相等。本地 Chrome 1200、390、320 px 完整流程通过。首次隧道请求限流，稍后重试成功。系统代理访问临时站点 TLS 中断，浏览器仅对该域名直连后，三个宽度均获 HTTP 200 并验证访客身份、字体加载、首页无横向溢出和首题入口。未在实体手机或微信内验收。
 
+## 9　DeepSeek 教师与 BGE 恢复
+
+原服务 8000 与访客端均未启用模型，最初没有本地索引、模型文件和 sentence-transformers。三个课程问题均返回 offline 且来源为空。本轮添加两个独立的本机遮挡入口，密钥只保留在进程内。个人 8016 使用 deepseek-flash，验证一次固定课程问题获非空答复，未带真实对话。公网 18631 使用独立的共享上限，所有访客合计 20 次，每次最多 400 输出 token。仅对已检索到证据的主动问答扣减。没有开启通用付费判分，没有重跑 30 份付费金标。个人验证和访客配置分别记录，未把模型接入等同于回答质量验收。
+
+- 同基线命令输出 .venv/step9.json，联网模型下载期间离线回归 70 passed，25.27 s，8/8、17/30，完整 JSON 与基线相等。tests/test_deepseek.py 等四个模块合计 15 通过。模拟 42 个并发请求只有 20 次到达模拟付费端，超时也扣减，同主机名重启保持限额。空依据、开放题判分均未消耗访客额度。
+- 同第 4 步 Chrome 入口，三个宽度完整交互均通过。新增三条示例，按下只填入，点击发送才请求。浏览器用模拟的带引用回复验证单次提交、展开依据、疑问回跳。真实公网站点另以 HTTPS 确认老师模型和剩余次数，未用它重放任何学生对话。
+- 依赖安装使用 CPU 版 torch 2.9.1 和 sentence-transformers 5.1.2。下载遇到限流和慢速，用分段下载并与上游固定版本比较。向量模型 BAAI/bge-large-zh-v1.5 版本 79e7739b6ab944e86d6171e44d24c997fc1e0116，权重 SHA-256 为 bf84a56fb045c24e090495195584a3922c3e4204107f0bba8b79c11f67a207f2。重排 BAAI/bge-reranker-large 版本 55611d7bca2a7133960a6d3b71e083071bbfc312，权重 SHA-256 为 c5ae4e262c60ed2fb507ec587358285377ec36ee0a2e6da029f0534272b06d36。权重、临时分片、运行数据库与额度文件不跟踪。
+- 真实 CPU 执行 `python -m tools.build_rag --check`，独立临时索引 57 块与 57 个向量，原始检索 11/11，含两个离题拒答，验证后原子上线。本机 rag.db 的 SHA-256 为 1dca1cd780b70abb4954518ff0422aa0a0f5834b13f75c116e61fe577ec0b527。rq10 原始首条是 q_t2，教师通道必须继续过滤测验。另跑 `python -m tools.check_teacher`，经过实际阈值和独立题过滤，4/4。Re 命中 q_d1 与偏置概述，NPN 判区命中 basics_g1、basics_d1 等，共射反相命中共射概述，红烧肉无依据。真实 CPU 重排在本机并行测评时需数十秒，未测高并发。详见[教师接入指南](docs/teacher.md)。上线后从原公网地址创建空白匿名访客实测离题请求，首次含加载用时 60.0 秒，HTTP 200，no_evidence、0 来源，访客次数保持 20。个人和公网均读到索引。未额外调用访客付费模型。
+
 ## 复跑
 
 推荐在干净检出和独立环境执行，不使用工作数据库。下面是一套足够跑离线测试和演示的最小依赖。真实模型另按 requirements.txt 和 docs/rag.md 安装。Windows 激活虚拟环境可用 .venv\Scripts\Activate.ps1。
@@ -74,12 +83,13 @@ python -m uvicorn app.main:app
 |例题、图、练习、独测、入仓和复现联通|static/example.js、app/tutor.py、static/replay.js|tests/test_example.py 与 tools/smoke_browser.py 同步验证供流上限、隐藏要点、标记、作答和排期|
 |框架状态有出处，主题不影响学习|tutor.framework、static/framework.js、static/theme.*|test_framework.py 逐子点对照 SQLite。tools/smoke_browser.py 两种屏宽实走并核对颜色、切换前后的输入与回跳|
 |低密度导航、图解和复现结果|static/icons.js、style.css、app.js、example.js、replay.js|docs/ui-review.md 逐条比对，tools/smoke_browser.py 核验三种视口下实际点击与位置|
+|个人验证和访客费用分离|app/deepseek.py、visitor_teacher.py、tools/private_teacher.py、guest_teacher.py|tests/test_deepseek.py 和 test_share_demo.py 核验一次请求、访客隔离、并发上限、重启与拒答不扣次数。tools/check_teacher.py 检查真实资料过滤结果|
 
 ## 限制与后续
 
 - 14 个子点全部可定位和排期。课内仍以概念为会话边界，点击子点优先排相关练习，没有相应引导题的点沿用全站流程。仅 region 有完整交互示范。未实现全部节点独立的四阶段课程。每次复现都要作答，但题池有限，不能宣称每次都见到全新变式。band 只有一题高频组态关联练习，不能由此证明带宽计算。
 - 工作区样板只是一道题的两项证据，VBC 题内演算允许 ±0.01 V。未传演算的旧客户端不能取得该子点掌握。只有一套独测，同一学生失败或重做后，旧题不能提供新的有效首答；最新一轮可能显示练习通过或待补证。需双审平行题解决，不能靠放开重试。原有测验与其他章节练习的语义近似仍需人工复核。
-- 教师对话的引用检查只确认编号合法，不保证生成的每个陈述都有语义支持。无真实模型复测、真人学习增益、真机移动测试或 CI 通过声明。无索引时离线拒答仍能记疑问。旧问答不批量猜测归属。姓名分区没有鉴权，可信本地使用。
+- 教师对话的引用检查只确认编号合法，不保证生成的每个陈述都有语义支持。第 9 步单独复测真实检索与一次接口连接。无真人学习增益、真机移动测试或 CI 通过声明。无索引时离线拒答仍能记疑问。旧问答不批量猜测归属。姓名分区没有鉴权，可信本地使用。
 - 仅功能分支，未合并、发布、打标签或改真实部署，未向 content/ 添加任何题目。历史模型结果、ce 自报结果和本次脚本测试须分开使用。
 
 ## 跟踪文件与 SHA-256
@@ -91,19 +101,20 @@ python -m uvicorn app.main:app
 ```text
 e86f32d419b3c5bd545b0773686a2d04b7f556e977aecb437b342abd9b2f7e58  .env.example
 6445a43ccf9ddee18e7dfd2374245d3262864fc1bb7df226797afd5d65410eff  .github/workflows/ci.yml
-5f7028d8d467705f04cb4899244578d751de721e4248c616578f588c0a45e3b2  .gitignore
+2042704d30c04f8da84bb8189c8cfb18bb4f7947393c466c03ec0acc6f3f2f3d  .gitignore
 57df3efc323681f4246803c6368092ac1ed00db72e2577da36d55dbf81b05829  CONTRIBUTING.md
-cfed925a1cfc935e6e5649d2a62d60bcfcc5317b8fff4671bccb99fc9774b6b3  DELIVERY.md
+b3f406d684e21f45094bf4e339d23337347c1e70f7456ddd85db0ce1bfceac11  DELIVERY.md
 d8bbcb34c065652135ef6855da4b498d4d7e3d537b139fb468459b795bf491ec  Dockerfile
 18b30e4aa80beefe5d479991b2a00f22c6a4b6664efd3e9fcdf875941dada94f  LICENSE
-ab9846548c54eb112f08130c758aeb472c7dea1c90a6cef332ba0a4a923d2e87  README.md
+6996885459434542b56dfb9b96cdd84c176e0323caa429970cd4badc84b755c6  README.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  app/__init__.py
+b3585e6dd260dd1bb4379150d3f42198201dd58d477a69eb4717bd2a0e5743be  app/deepseek.py
 f2e62646af9142b77dad3ef6110f2e3855778d5aff0b79dd383250fdb8bd0ba3  app/elo.py
 8a4d73eb78a3afdcd4e4caca9c3e8c7d0a4a393eb5b7284a2566e188f09c0644  app/evidence.py
-46e69035a67e35b289ae76046762615159debe1aaadebd3442d58f8ef59c817f  app/grounding.py
+48eb29a5bdef437b58df6d5a7d189be9e413b070b22196a2767e24719210c38f  app/grounding.py
 8daa53df345d0d4d6c53236e7a47b8f7a3f20a4b05220a18057823e18900bc5c  app/knowledge.py
-7cc4ebc13daee60958690fa2354525cd4f6d4dcaf329b5f4be70fdcca496199c  app/llm.py
-0a0829e7e552c8a77b5e5335a62e221ac160c783f8c61230ea4b7c47e12a1fe5  app/main.py
+58cec3b9dd1fe6e82018eb23aa8f844fe316a630ba740d7af433f06c5481ace8  app/llm.py
+2ff33aa0707298b0dac1cc4f2af044cf593776af64d484c4fe0778d6cc81bbcf  app/main.py
 a9443d38724210f759539730cfaac12fc17c7941363549b4f64b44e4883ab068  app/presentation.py
 6f6122000397fa7edfacce05a0739dc1497e3e3c1efa6a3ab7c30f38443d56f9  app/rag.py
 c8d59d884ddd9f3f378ed255f560c1587591abae6475b3e5de5f902fb6f18d65  app/replay.py
@@ -111,12 +122,13 @@ c8d59d884ddd9f3f378ed255f560c1587591abae6475b3e5de5f902fb6f18d65  app/replay.py
 b0d73add1c9bc2246f773f35bb9f5bec0120dc0ed7c70fafacb25fa490ee5a11  app/skills.py
 bf30841f6ec673ceeb651744b99e872b2767b009260cefcecb455a664c0c0fdd  app/storage.py
 e3dc3212076fe0502c83d65445e7c9eb9f666c7e5b0fb1e39a86e66ab62b4e28  app/tutor.py
+be49199d9b763c681f58d380468027a5f48cd48a6eeca5d2dfa472584a5d60d0  app/visitor_teacher.py
 23f6bfbff970123b845daaf69b1b5525ff661e5d0b389ba0e05126103d968f43  content/bjt.json
-16d1a176563ee6294eb84e1d08f917ffc4078f411699f0ce3e4d4ba938d44340  contracts/api.md
+048befdce31c5e3001da0be63d2f8779c7214365c6aacf698d1511a7986e7723  contracts/api.md
 1ec55e3b13b7cf9bf16319213dd1516bb4d762d35abd63e445e5a0983a9dd8cd  docs/bjt-materials.md
 824575a44e42823b7cd19b3e281a664704de5efd617f4ff5072b0dd13129a907  docs/design-subknowledge.md
 faa07ff92ea1587a17cc40de49892cceb8cfa14551647e9156ff257e70495887  docs/evals.md
-9375a6e68c98e099a6f58079f2426967aece284fe5969f31254bf05a03b49b18  docs/handoff.md
+2ec2d9fe94666765d42830d9dbfbc8c2433dad08a5ee9581cb3b99fb303ca30b  docs/handoff.md
 4fe2ded3e988953b563d7c146d0cec398b40153ddcdc754fda156abb6f3fd5fd  docs/implementation-plan.md
 98b07838182a3309902c94f557cfaa12fca1179b5ba8096aa079315675abc8bf  docs/learning-path.md
 fba86b52435b9c5e7c667b8855af53ceac74726d90088a0955391f8a0cf20927  docs/rag.md
@@ -137,6 +149,7 @@ a0c12cdcd31a7c4e612ed05ccfe82e50f8f6f114a88717e14687774fefd10e7a  docs/screens/s
 407963c6c011c4b324cbda1364c51441e576af4835bae90255dc2880dfd8e0a7  docs/screens/sample-dark-390.png
 8587c46b666e67beaa057f3455a049eef3cdefdc2acc4a7a7825e03df0d0ee37  docs/screens/study-dark-390.png
 b2ca0538014112e7d16f82d1d63166c083fe35ccbe26166b1cfb14323b750518  docs/screens/warehouse-dark-390.png
+d91c0fd7c649a3bb1a8de53286edd73e667786d92571feb5c181b0722fe757ee  docs/teacher.md
 55389ddf569a020e76cbb88a9d3b03d5f8c1ad54e5bed756f3dc9a8b9316b03f  docs/ui-review.md
 81889238dc3fd329f7f1a9f768ff395017d76d8da493c7d327aff212abdc7fa3  evals/baseline-f9c2707-offline.json
 253fb0100824658a75edc82d5c57faa42368581857ada5d0795faeb6b1ade4c6  evals/golden_explanations.json
@@ -147,15 +160,16 @@ c6493e5acdc1b4b86fdd240439e49ac4bf7021434c0e10dddc253f8fe899d934  evals/teaching
 2ee370f627f7bd094dad5b2009b392921c1cdf5f24c973c6c4e7158214cddc8b  requirements.txt
 5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6  static/WebSong-OFL.txt
 8a0729cd03aa63cbdc1ccfc8a8ca473adf6fb4e289c735693fc779fdc71388ff  static/WebSong.woff2
-fa7edb2e4fbe9bef904b564e420832be77fbd7f368707fb2485da518fcc58524  static/app.js
+012e6fc7c96556ea9dfb0262dfcd7ab1e1eea024bb56de0f7c6f01ba3ce28a92  static/app.js
 cc06ed6151c65b33f78725af80bf4a58cb77e92eb5d4d47e6371368075712a5f  static/example.js
 9f6dd8fec4a9c66ff8ea316f1398c2de3ceb34b42f7843507d48b88d72ccbdb0  static/framework.js
 8b04818a9a6df117448a6f1f2f16d8bf49ea113568fd50a8ac394b14311a7bba  static/icons.js
 b90eab67f1aed4ac0f2b3129ed85018e933b3b94749a5d14fbf7d545f5870f56  static/index.html
-91d6d56631062e793917d2b775f87a7366141a35a21b8d685b48047d52f35839  static/replay.js
-5aed6209c7fba1fd8667feaf2c25eca983d14e85eb8b82c0b5a6267c5be97cbb  static/style.css
+26c0d71ec4706d3eb91993de06fc48e701e8e2e73bbc412aab77fd4a0f158c13  static/replay.js
+48d5bb95eac2566401bd086103b2ad4d85877ece00dc2448cdfed841bf60bd92  static/style.css
 5711dc3eb286c595919f3aa68cce733cd6485edf4756227e25e123c5d253a982  static/theme.css
 4ea9375569fe6220a7a7ecbac834ef29b8babc473e12d75ca8870450161d6e8f  static/theme.js
+8a2b35cf4c0545f6b68a2801058e6f7e29943cbbc138e8dcf4e23b463bb195df  tests/test_deepseek.py
 0b756317c233a1cc4a3a4b57873350ea58cf68e311c64e560f33710da56884f6  tests/test_draft_items.py
 f77136d99bd4b1df2b475f703f3c8dcd6dae247ee69e88d026345f86ab343ec0  tests/test_elo.py
 ab408e6986cad70a1b86bc3bb4c02c9fef592dbb7b69ab11a4953a48033c365d  tests/test_evals.py
@@ -172,7 +186,10 @@ c0d3cae89212dcb733ed342d7981aac2a140a5af3c56b2c2ab7b64f39f4a26b3  tests/test_rep
 cb0d6df570e917b2e0ac47f1a3ba014a81664b0b70fec962d1111974af365f9c  tests/test_tutor.py
 b2ee2909834bf23ad3c0f6ee6915583616c31a8ec5a06fe960b5a2dac12e9638  tools/build_rag.py
 92fd167cef2ca1b019f87db07010d8153c37fd07d038da28067dc94d8d3aa775  tools/check_delivery.py
+639bb382f3927ed833a05717f95843fa7ec67bf08d1ae9f4cdefd51554335482  tools/check_teacher.py
 4bec2f3b7f902b3557d0386c94e7e76eb118e319f4c350b0967bd8328756c4b7  tools/draft_items.py
-6503326173196e5fc120843c7987516f336d0d64293177230d87f85c883391cd  tools/share_demo.py
-e39e3fd1488a8eef98f960ccf5d1d8aaa2f8e66127d0b9b5f4fe2227b5a1e071  tools/smoke_browser.py
+4284ef91de8533e3af816b3039142f867b33696b1b7b4802db217a1520259b90  tools/guest_teacher.py
+9c2a18a768c630757158fe9266063b42ae7177a2ba014b25a517877b33f9c9e5  tools/private_teacher.py
+548f2efdb8c15ae55ddbfc684733ab524a2d8de25529c752aa40c27fdcbed92a  tools/share_demo.py
+7c8086166b80ef33d017fbc5b04dadda99badc334a0378a53e4582b214ca2c18  tools/smoke_browser.py
 ```

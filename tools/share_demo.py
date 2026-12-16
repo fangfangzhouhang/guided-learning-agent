@@ -14,6 +14,7 @@ def build_demo(directory):
     os.environ["LLM_API_KEY"] = ""
     from app import storage, llm
     llm.API_KEY = ""
+    llm.private_teacher = llm.visitor_teacher = None
     storage.DB_PATH = Path(directory) / "visitors.db"
     from app.main import app, STATIC_DIR
     storage.init_db()
@@ -51,6 +52,10 @@ def build_demo(directory):
                 r"/api/(framework|reviews|profile|doubts|chat)/" + guest, path):
             result = await call_next(request)
         elif request.method == "POST" and path.startswith("/api/"):
+            if request.headers.get("content-type", "").split(";")[0].strip() != "application/json":
+                return Response(status_code=415)
+            if request.headers.get("sec-fetch-site") == "cross-site":
+                return Response(status_code=403)
             length = request.headers.get("content-length", "")
             if not length.isdecimal() or len(length) > 5 or int(length) > 16384:
                 return Response(status_code=413)
@@ -64,6 +69,10 @@ def build_demo(directory):
                     payload = await request.json()
                 except ValueError:
                     return Response(status_code=400)
+                if path == "/api/chat" and isinstance(payload, dict):
+                    msg = payload.get("message")
+                    if not isinstance(msg, str) or len(msg) > 800 or not msg.strip():
+                        return Response(status_code=422)
                 if not isinstance(payload, dict) or payload.get("student") != guest:
                     return Response(status_code=403)
             else:

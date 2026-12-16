@@ -34,6 +34,10 @@
 
 [界面改版与独立评审](docs/ui-review.md) · [亮色课程](docs/screens/framework-1200.png) · [深色课程](docs/screens/framework-dark-1200.png) · [手机图解](docs/screens/sample-dark-390.png)
 
+## DeepSeek 教师问答
+
+已安装检索模型和索引时，运行 `python -m tools.private_teacher`，在桌面遮挡窗口验证一次，再访问[个人版问老师](http://127.0.0.1:8016/#/chat)。保留该进程，密钥不写入文件。临时分享使用独立访客进程，可选共享 20 次额度。完整操作、费用边界与故障排查见[教师接入指南](docs/teacher.md)。
+
 ## 快速开始
 
 ```bash
@@ -70,7 +74,7 @@ docker build -t gla .
 docker run -p 127.0.0.1:8000:8000 gla
 ```
 
-不传 `LLM_API_KEY` 时为离线模式：课程学习闭环完整可用，「问老师」
+标准 uvicorn 入口不传 `LLM_API_KEY` 时为离线模式：课程学习闭环完整可用，「问老师」
 没有检索依据时明确说明缺少资料。贡献方式见 `CONTRIBUTING.md`，
 团队学习路径见 `docs/learning-path.md`，开源路线见
 `docs/roadmap-opensource.md`。本项目以 MIT 协议开源（见 `LICENSE`）。

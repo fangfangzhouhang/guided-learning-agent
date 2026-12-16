@@ -68,22 +68,37 @@ $("#markButton").onclick = () => {
 };
 
 /* ---------------- status / offline diagnosis ---------------- */
+let statusTimer;
 async function loadStatus() {
+  clearTimeout(statusTimer);
   const pill = $("#statusPill");
   try {
     const s = await api("/api/status");
-    if (s.llm_enabled) {
-      pill.textContent = "AI 老师：在线（" + s.llm_model + "）";
-      pill.className = "statuspill on";
-      $("#chatDiag").style.display = "none";
-    } else {
-      pill.textContent = "AI 老师：离线模式";
-      pill.className = "statuspill off";
-      const d = $("#chatDiag");
-      d.style.display = "block";
-      d.textContent = "离线时仍可记录问题，资料不足会明确说明。";
+    const guest = Number.isInteger(s.guest_remaining);
+    $("#chatin").maxLength = guest ? 800 : 2000;
+    const ready = s.teacher_model && s.index_present && (!guest || s.guest_remaining > 0);
+    pill.textContent = guest && s.guest_remaining === 0 ? "离线辅导" : s.teacher_model
+      ? s.teacher_model + (s.index_present ? (s.teacher_verified ? " · 已验证" : " · 已配置") : " · 待建索引")
+      : "离线辅导";
+    pill.className = ready ? "statuspill on" : "statuspill off";
+    const diag = $("#chatDiag");
+    diag.style.display = "block";
+    diag.textContent = !s.index_present
+      ? "课程索引尚未就绪，提问只会记录，不调用模型。"
+      : guest ? (s.guest_remaining ? "访客共享剩余 " + s.guest_remaining + " 次。提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，请勿填写隐私信息。" : "本次分享的 20 次模型调用已用完，仍可查看课程提示和记录疑问。")
+      : s.teacher_verified ? "个人版 · 提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，按用量计费。"
+      : s.teacher_model ? "先查课程资料，再根据出处回答。" : "未连接大模型，可查阅课程提示并记录疑问。";
+    if (!s.index_present && s.teacher_model && location.hash === "#/chat") {
+      statusTimer = setTimeout(loadStatus, 15000);
     }
-  } catch (e) { pill.textContent = "AI 老师：状态未知"; }
+    if (location.hostname === "127.0.0.1" && location.port === "8000" && !s.teacher_model) {
+      diag.textContent = "此页为离线课堂。";
+      const link = document.createElement("a");
+      link.href = "http://127.0.0.1:8016/#/chat";
+      link.textContent = "打开本机 DeepSeek 个人版 ↗";
+      diag.append(link);
+    }
+  } catch (e) { pill.textContent = "老师连接状态未知"; }
 }
 
 /* ---------------- course page ---------------- */
@@ -239,42 +254,108 @@ function showDone(mastery, result = {}) {
 }
 
 /* ---------------- chat page ---------------- */
+function suggestQuestions() {
+  const group = document.createElement("div");
+  group.className = "starterQuestions";
+  const starters = [
+    ["bias", "stability", "为什么 Re 能稳定静态工作点？"],
+    ["transistor", "region", "怎么判断 NPN 三极管的工作区？"],
+    ["gain", "gain", "为什么共射放大电路会反相？"]
+  ];
+  for (const [symbol, node, question] of starters) {
+    const button = document.createElement("button");
+    button.innerHTML = icon(symbol, 19) + esc(question);
+    button.onclick = () => {
+      $("#chatTarget").value = node;
+      $("#chatin").value = question;
+      $("#chatin").focus();
+    };
+    group.append(button);
+  }
+  $("#chatlog").append(group);
+}
+
 async function loadChat() {
-  await populateChat();
-  if (chatLoadedFor === student()) return;
-  chatLoadedFor = student();
-  const box = $("#chatlog"); box.innerHTML = "";
+  loadStatus();
+  const who = student();
+  if (chatLoadedFor === who) return;
+  const box = $("#chatlog");
+  box.replaceChildren();
+  box.setAttribute("role", "log");
   try {
-    const h = await api("/api/chat/" + encodeURIComponent(student()));
-    if (!h.messages.length) addMsg("ai", "你卡在哪一步？把你的想法写下来，我们一起梳理。");
+    await populateChat();
+    const h = await api("/api/chat/" + encodeURIComponent(who));
+    if (student() !== who) return;
+    chatLoadedFor = who;
+    if (!h.messages.length) {
+      addMsg("ai", "你卡在哪一步？可以先挑一个问题，改好后再发送。");
+      suggestQuestions();
+    }
     h.messages.forEach(m => addMsg(m.role === "user" ? "me" : "ai", m.content));
-  } catch (e) { addMsg("ai", "我是你的现电老师。哪里不懂都可以问我。"); }
+  } catch { addMsg("ai", "暂时读不到对话记录，请刷新再试。"); }
   box.scrollTop = box.scrollHeight;
 }
 function addMsg(who, text) {
   const d = document.createElement("div");
   d.className = "msg " + who; d.textContent = text;
   $("#chatlog").appendChild(d); $("#chatlog").scrollTop = 1e9;
+  return d;
+}
+function showTeacherReply(d, text) {
+  const answer = addMsg("ai", d.reply);
+  if (d.reason === "quota") answer.append("\n本次访客额度已用完。");
+  if (d.test_assisted) answer.append("\n测验期间问老师，本轮已标记为有帮助。");
+  if (d.sources?.length) {
+    const sources = document.createElement("details");
+    sources.className = "chatSources";
+    const summary = document.createElement("summary");
+    summary.textContent = "课程依据 · " + d.sources.length + " 条";
+    sources.append(summary);
+    d.sources.forEach((s, i) => {
+      const line = document.createElement("div");
+      line.textContent = "[" + (i + 1) + "] " + s.source;
+      sources.append(line);
+    });
+    answer.append(sources);
+  }
+  if (d.saved_node) {
+    const link = document.createElement("a");
+    link.className = "savedQuestion";
+    link.href = "#/doubts/" + d.saved_node;
+    link.innerHTML = icon("doubts", 16) + " 已存入疑问仓 · " + esc(nodeName(d.saved_node)) + " ↗";
+    answer.append(link);
+  } else {
+    const fold = document.createElement("details");
+    fold.className = "chatSources";
+    fold.innerHTML = "<summary>选择子点，记入疑问仓</summary><div></div>";
+    markForm(fold.querySelector("div"), null, null, text);
+    $("#chatlog").append(fold);
+  }
+  $("#chatlog").scrollTop = 1e9;
 }
 async function sendChat() {
-  const who = student();
-  const inp = $("#chatin"); const text = inp.value.trim(); if (!text) return;
+  const who = student(), inp = $("#chatin"), text = inp.value.trim();
+  if (!text || $("#chatsend").disabled) return;
+  $(".starterQuestions")?.remove();
   addMsg("me", text); inp.value = "";
   $("#chatsend").disabled = true;
+  const pending = addMsg("ai waiting", "正在查课程资料，首次加载模型可能需要一些时间…");
   try {
-    const d = await post("/api/chat", { student: student(), message: text, node_id: $("#chatTarget").value || null });
-    if (who !== student()) { $("#chatsend").disabled = false; return; }
-    let extra = "";
-    if ((d.sources || []).length) {
-      extra += "\n\n依据　" + d.sources.map((s, i) => "[" + (i + 1) + "] " + s.source).join("；");
-    }
-    if (d.test_assisted) extra += "\n测验期间问老师，本轮已标记为有帮助。";
-    addMsg("ai", d.reply + extra + (d.saved_node ? "\n已记入疑问仓 · " + nodeName(d.saved_node) : "\n还未归类，可在下方指定子点。"));
-    if (!d.saved_node) offerCapture(text);
+    const d = await post("/api/chat", { student: who, message: text, node_id: $("#chatTarget").value || null });
+    if (who !== student() || !pending.isConnected) return;
+    pending.remove();
+    showTeacherReply(d, text);
     refreshNodes();
-  } catch (e) { addMsg("ai", "网络有点问题，等下再问我一次。"); }
-  $("#chatsend").disabled = false;
-  loadStatus();
+  } catch {
+    if (who === student() && pending.isConnected) {
+      pending.textContent = "请求未完成，未自动重发。请先检查连接，再决定是否重试。";
+      pending.classList.remove("waiting");
+      if (!inp.value) inp.value = text;
+    }
+  } finally {
+    $("#chatsend").disabled = false;
+    loadStatus();
+  }
 }
 $("#chatsend").addEventListener("click", sendChat);
 $("#chatin").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && !$("#chatsend").disabled) sendChat(); });

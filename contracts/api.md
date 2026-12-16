@@ -39,3 +39,10 @@
 - `POST /api/chat` 可传 node_id 指定原问归属。响应含 saved_node、test_assisted、sources，未命中唯一节点时可自行标记。没有超过门槛的可用材料时返回明确的无依据说明。
 - `POST /api/replays` 发 student、node_id，换取待答题 question、一次性 token、kind（practice / transfer / repeat）、应用点和框架位置。打开尚未提交的卡会取回同一任务。允许提前练习。`POST /api/replays/{token}/answer` 发 student、question_id 和一个对应题型的答案。返回 correct、explanation、misconception、outcome 和下一次 due。无效或已消费令牌返回 400，不能重复改钟。
 - 以上是本机教学演示接口，没有用户认证。不要在公网使用姓名充当访问控制。默认时间只由服务端提供。
+
+
+## 教师专用接入
+
+GET /api/status 增加 teacher_model、teacher_verified、index_present、guest_remaining。teacher_verified 表示个人版单次示例请求获得了非空模型回复。访客模式不自动试调，guest_remaining 为整数，非限额进程返回 null。index_present 只表示索引文件存在。旧 llm_enabled、key_configured 只对应通用 LLM 通道，不指示独立教师进程的状态。
+
+POST /api/chat 可能附带 reason，取值为 no_index、retrieval_error、no_evidence、citation、unavailable、quota。无足够依据不请求模型，模型无合法引用不展示其回复。访客 body 仅接受 application/json，单条消息最多 800 个字符，使用同源 Cookie 和对应的 student 标识。只在限额进程且取得课程依据后，按当前分享链接原子扣除一次额度，失败也不自动重发。

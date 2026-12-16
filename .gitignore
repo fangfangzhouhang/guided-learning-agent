@@ -7,3 +7,4 @@ tests/test.db
 models/
 rag.db
 drafts/
+visitor-quota.sqlite3*

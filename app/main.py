@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 import time
 
-from . import knowledge, llm, presentation, replay, review, skills, storage, tutor
+from . import deepseek, knowledge, llm, presentation, rag, replay, review, skills, storage, tutor
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -68,6 +68,10 @@ class ChatIn(BaseModel):
 def status():
     # Diagnostics expose booleans only — never the key itself.
     return {
+        "guest_remaining": llm.visitor_teacher.remaining() if llm.visitor_teacher else None,
+        "teacher_model": deepseek.MODEL if llm.private_teacher or llm.visitor_teacher else (llm.MODEL if llm.enabled() else None),
+        "teacher_verified": llm.private_teacher is not None,
+        "index_present": rag.available(),
         "llm_enabled": llm.enabled(),
         "llm_model": llm.MODEL if llm.enabled() else None,
         "env_file_present": llm.ENV_PATH.exists(),

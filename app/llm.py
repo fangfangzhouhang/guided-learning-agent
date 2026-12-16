@@ -42,6 +42,11 @@ BASE_URL = os.environ.get("LLM_BASE_URL", "https://api.deepseek.com/v1")
 MODEL = os.environ.get("LLM_MODEL", "deepseek-chat")
 
 
+# Only the private desktop launcher sets this callback, in its own process.
+private_teacher = None
+visitor_teacher = None
+
+
 def enabled() -> bool:
     return bool(API_KEY)
 
@@ -158,4 +163,9 @@ def judge_explain(prompt: str, model_answer: str, student_text: str,
 
 def teacher_chat(system_prompt: str, history: list[dict]) -> str | None:
     """Free-form patient-teacher chat. history includes the new user message."""
-    return _chat([{"role": "system", "content": system_prompt}, *history], temperature=0.5, timeout=45)
+    messages = [{"role": "system", "content": system_prompt}, *history]
+    if visitor_teacher is not None:
+        return visitor_teacher(messages)
+    if private_teacher is not None:
+        return private_teacher(messages)
+    return _chat(messages, temperature=0.5, timeout=45)

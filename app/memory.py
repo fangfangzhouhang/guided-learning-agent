@@ -35,11 +35,17 @@ def install(db):
         );
         CREATE INDEX IF NOT EXISTS assistant_by_student ON assistant_turns(student,conversation,id);
     """)
+    # Switching conversations invalidates in-flight calls without reviving
+    # prompts written before a preference was forgotten or paused.
+    if "selection" not in {r["name"] for r in db.execute("PRAGMA table_info(assistant_state)")}:
+        db.execute("ALTER TABLE assistant_state ADD COLUMN selection INTEGER NOT NULL DEFAULT 0")
+    from . import library
+    library.install(db)
 
 
 def state(db, student):
     row = db.execute("SELECT * FROM assistant_state WHERE student=?", (student,)).fetchone()
-    return dict(row) if row else {"enabled": 1, "conversation": 0, "generation": 0}
+    return dict(row) if row else {"enabled": 1, "conversation": 0, "generation": 0, "selection": 0}
 
 
 def snapshot(student):
@@ -67,6 +73,16 @@ def _validate(key, value):
         raise ValueError("请选择列表中的偏好")
 
 
+def select_conversation(db, student, target=None):
+    """Allocate after the newest turn, even if the learner just reopened an older chat."""
+    db.execute("INSERT OR IGNORE INTO assistant_state(student) VALUES (?)", (student,))
+    if target is None:
+        newest = db.execute("SELECT MAX(conversation) FROM assistant_turns WHERE student=?", (student,)).fetchone()[0]
+        target = max(newest or 0, state(db, student)["conversation"]) + 1
+    db.execute("UPDATE assistant_state SET conversation=?, selection=selection+1 WHERE student=?",
+               (target, student))
+
+
 def change(student, op, key="", value="", *, source="面板"):
     """Change only preferences or the active conversation. Never reset learning evidence."""
     if not student.strip():
@@ -74,7 +90,8 @@ def change(student, op, key="", value="", *, source="面板"):
     with storage.transaction() as db:
         db.execute("INSERT OR IGNORE INTO assistant_state(student) VALUES (?)", (student,))
         if op == "new":
-            db.execute("UPDATE assistant_state SET conversation=conversation+1 WHERE student=?", (student,))
+            select_conversation(db, student)
+            return snapshot(student)
         elif op in ("resume", "pause"):
             db.execute("UPDATE assistant_state SET enabled=? WHERE student=?", (int(op == "resume"), student))
         elif op == "clear":
@@ -174,7 +191,8 @@ def transcript(student):
 
 def record(student, s, question, out, topic):
     with storage.transaction() as db:
-        if state(db, student)["generation"] != s["generation"]:
+        active = state(db, student)
+        if any(active[key] != s[key] for key in ("generation", "selection", "conversation")):
             return False
         public = {k: v for k, v in out.items() if k not in ("memory_changes", "test_assisted", "recalled_note")}
         db.execute("""INSERT INTO assistant_turns(student,conversation,generation,question,response,node,intent,created_at)

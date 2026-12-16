@@ -5,6 +5,7 @@ Run:  uvicorn app.main:app --reload   then open http://127.0.0.1:8000
 from __future__ import annotations
 
 from pathlib import Path
+from typing import Literal
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
@@ -13,6 +14,7 @@ from pydantic import BaseModel, Field
 
 import time
 
+from . import library, notebook
 from . import assistant, chat_timing, memory, deepseek, knowledge, llm, presentation, rag, replay, review, skills, storage, tutor
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
@@ -20,6 +22,8 @@ STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 app = FastAPI(title="Guided Learning Agent — 现电 · 三极管放大电路")
 
 storage.init_db()
+app.include_router(library.router)
+app.include_router(notebook.router)
 
 print(f"[gla] teacher LLM: {'ON (' + llm.MODEL + ')' if llm.enabled() else 'OFFLINE — no key read'}"
       f" | .env present: {llm.ENV_PATH.exists()} | key configured: {bool(llm.API_KEY)}")
@@ -29,6 +33,13 @@ class StartSession(BaseModel):
     student: str = Field(min_length=1, max_length=40)
     concept_id: str
     focus: str | None = None
+    start_stage: Literal["diagnose", "guided", "test", "mixed"] = "diagnose"
+    batch_size: Literal[3, 5] | None = None
+
+
+class Control(BaseModel):
+    action: Literal["guided", "test", "more", "exit", "skip", "resume"]
+    batch_size: Literal[3, 5] | None = None
 
 
 class AnswerIn(BaseModel):
@@ -86,6 +97,7 @@ def memory_update(payload: MemoryIn):
 
 
 class ChatIn(BaseModel):
+    conversation: int | None = Field(default=None, ge=0)
     node_id: str | None = None
     student: str = Field(min_length=1, max_length=40)
     message: str = Field(min_length=1, max_length=2000)
@@ -136,6 +148,37 @@ def profile(student: str):
     return tutor.profile(student)
 
 
+class Reminder(Learner):
+    enabled: bool = Field(strict=True)
+    clock: str = Field(pattern=r"^(?:[01][0-9]|2[0-3]):[0-5][0-9]$")
+
+
+@app.get("/api/reminder/{student}")
+def get_reminder(student: str):
+    with storage._conn() as db:
+        row = db.execute("SELECT enabled,clock FROM reminders WHERE student=?", (student.strip(),)).fetchone()
+    return {"enabled": bool(row and row["enabled"]), "clock": row["clock"] if row else "20:00"}
+
+
+@app.post("/api/reminder")
+def set_reminder(payload: Reminder):
+    with storage.transaction() as db:
+        db.execute("INSERT OR REPLACE INTO reminders(student,enabled,clock) VALUES (?,?,?)",
+                   (payload.student.strip(), payload.enabled, payload.clock))
+    return {"enabled": payload.enabled, "clock": payload.clock}
+
+
+@app.get("/api/active/{student}")
+def active_sessions(student: str):
+    # Return only resumable sessions, without their answers or test content.
+    with storage._conn() as db:
+        rows = db.execute("""SELECT id,concept_id,stage FROM sessions AS s WHERE student=?
+            AND status='in_progress' AND EXISTS (
+                SELECT 1 FROM events WHERE session_id=s.id AND kind='practice_batch'
+            ) ORDER BY created_at DESC LIMIT 10""", (student.strip(),))
+        return {"sessions": [dict(r) for r in rows]}
+
+
 @app.get("/api/reviews/{student}")
 def reviews(student: str):
     due, upcoming = [], []
@@ -153,9 +196,10 @@ def reviews(student: str):
 @app.post("/api/chat")
 def chat(payload: ChatIn, response: Response):
     try:
-        respond = assistant.chat if _assistant() else tutor.teacher_chat
+        args = payload.student.strip(), payload.message.strip(), payload.node_id
         with chat_timing.capture() as timings:
-            result = respond(payload.student.strip(), payload.message.strip(), payload.node_id)
+            result = (assistant.chat(*args, conversation=payload.conversation)
+                      if _assistant() else tutor.teacher_chat(*args))
         response.headers["Server-Timing"] = ", ".join(f"{k};dur={v:.1f}" for k, v in timings.items())
         return result
     except ValueError as exc:
@@ -195,16 +239,30 @@ def replay_answer(token: str, payload: ReplayAnswer):
 
 @app.get("/api/chat/{student}")
 def chat_history(student: str):
-    messages = memory.transcript(student.strip()) if _assistant() else storage.recent_chat(student, limit=50)
+    if _assistant():
+        with storage.transaction() as db:
+            return {"student": student, "messages": memory.transcript(student.strip()),
+                    "conversation": memory.state(db, student.strip())["conversation"]}
+    messages = storage.recent_chat(student, limit=50)
     return {"student": student, "messages": messages}
 
 
 @app.post("/api/sessions")
 def start(payload: StartSession):
     try:
-        return presentation.present(tutor.start_session(payload.student.strip(), payload.concept_id, payload.focus))
+        return presentation.present(tutor.start_session(
+            payload.student.strip(), payload.concept_id, payload.focus,
+            start_stage=payload.start_stage, batch_size=payload.batch_size))
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
+
+
+@app.post("/api/sessions/{session_id}/control")
+def control(session_id: str, payload: Control):
+    try:
+        return presentation.present(tutor.control(session_id, payload.action, payload.batch_size))
+    except ValueError as exc:
+        raise HTTPException(400, str(exc)) from exc
 
 
 @app.get("/api/sessions/{session_id}")

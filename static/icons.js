@@ -1,5 +1,9 @@
 // Original, consistent 24-unit strokes. Navigation always includes a text label.
 const lines = {
+  selected:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM15 12a3 3 0 1 1-6 0 3 3 0 0 1 6 0Z",
+  incorrect:"M21 12a9 9 0 1 1-18 0 9 9 0 0 1 18 0ZM9 9l6 6m-6 0 6-6",
+  exit:"M10 3H4v18h6M9 12h12m-5-5 5 5-5 5",
+  bell:"M6 9a6 6 0 1 1 12 0c0 6 2 6 2 8H4c0-2 2-2 2-8m4 11a2.5 2.5 0 0 0 4 0",
   brand: "M2 12h4l3-8 5 16 3-8h5",
   course: "M3 5q5-2 9 1 4-3 9-1v15q-5-2-9 0-4-2-9 0ZM12 6v14",
   chat: "M20 14a5 5 0 0 1-5 5H9l-5 3 1-5a6 6 0 0 1-2-5V9a6 6 0 0 1 6-6h5m4-2v8m-4-4h8M8 10h4m-4 4h7",

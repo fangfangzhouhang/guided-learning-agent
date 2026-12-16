@@ -89,6 +89,12 @@ function loadLineExample(next) {
   draw();
   $("#labText").innerHTML = "<h3>先算电阻上的压降</h3><p>IB = 30 μA 时，60 × 0.030 = 1.8 mA。电阻分走 3 × 1.8 = 5.4 V，管子还剩 3.8 V。图上每个点都满足 UCE + 3 IC = 9.2。</p>";
   $("#labActions").innerHTML = '<button id="predictBtn" class="btn">下一步 · 先预测</button>';
+  const skip = document.createElement("button");
+  skip.type = "button";
+  skip.id = "skipExample";
+  skip.textContent = "跳过示范，直接练习";
+  skip.onclick = next;
+  $("#labActions").after(skip);
   $("#predictBtn").onclick = () => {
     $("#labStep").textContent = "2 / 3";
     $("#labText").innerHTML = "<h3>把 IB 从 30 调到 60 μA</h3><p>先预测电流会怎样变，再看图。预测只用于示范。</p>";
@@ -97,8 +103,9 @@ function loadLineExample(next) {
     $("#limit").onclick = () => reveal(true);
   };
   function reveal(predictedLimit) {
+    skip.remove();
     $("#labStep").textContent = "3 / 3";
-    $("#labText").innerHTML = "<h3>" + (predictedLimit ? "你抓住了外电路的限制" : "检查一下电源够不够") +
+    $("#labText").innerHTML = "<h3>" + icon(predictedLimit ? "circle" : "incorrect", 24) + " " + (predictedLimit ? "你抓住了外电路的限制" : "检查一下电源够不够") +
       "</h3><p>先判断工作区，再决定能否使用 IC = β IB。</p>" +
       "<details class='derive'><summary>为什么上限是 3 mA？</summary><p>IB = 60 μA 时，假如要达到 3.6 mA，电阻就需要 10.8 V，已经超过电源。按饱和压降估算，上限只有 (9.2 − 0.2) / 3 = 3 mA。</p></details>";
     showPlot("line");

@@ -7,6 +7,9 @@
 <script src="/static/theme.js"></script>
 <link rel="stylesheet" href="/static/style.css">
 <link rel="stylesheet" href="/static/theme.css">
+<link rel="stylesheet" href="/static/pace.css">
+<link rel="stylesheet" href="/static/notebook.css">
+<link rel="stylesheet" href="/static/library.css">
 </head>
 <body>
 <a class="skip" href="#main" onclick="document.getElementById('main').focus();return false">跳到学习内容</a>
@@ -49,22 +52,26 @@
       <a class="progressLink" href="#/profile"><span class="progressRing" id="courseBar"></span><span id="courseBarMeta"></span></a>
     </div>
     <div id="nextTip"></div>
+    <div id="pausedSessions" hidden></div>
     <div id="dueBanner" hidden></div>
-    <div class="sectionTitle"><h2>课程目录</h2><button id="expandAll" aria-expanded="false" type="button">全部展开</button></div>
+    <div class="sectionTitle"><h2>课程目录</h2><button type="button" id="chooseStart"><i data-icon="lab"></i>自选练习</button><button id="expandAll" aria-expanded="false" type="button">全部展开</button></div>
     <div class="concept-grid" id="conceptGrid"></div>
   </section>
 
   <!-- 学习页 -->
   <section class="view" id="view-study">
-    <div class="crumb"><a id="studyPath" href="#/course">← 返回课程框架</a></div>
+    <div class="crumb"><a id="studyPath" href="#/course">← 返回课程框架</a>
+      <button type="button" id="studyExit"><i data-icon="exit"></i>退出</button>
+    </div>
     <div class="study-head">
       <h2 id="studyTitle">知识点</h2>
       <p id="studyGoal"></p>
       <div class="steps" id="stageSteps">
-        <span data-stage="diagnose">1 · 摸底诊断</span>
-        <span data-stage="guided">2 · 引导练习</span>
-        <span data-stage="test">3 · 独立测验</span>
+        <button type="button" data-stage="diagnose">摸底诊断</button>
+        <button type="button" data-stage="guided">引导练习</button>
+        <button type="button" data-stage="test">开始测验</button>
       </div>
+      <div id="studyMeter" aria-live="polite"></div>
     </div>
     <div class="qcard" id="qcard"></div>
     <div id="studyMark"></div>
@@ -76,6 +83,7 @@
       <h1>问老师</h1>
       <span class="statuspill" id="statusPill">检测中…</span>
       <div id="assistantTools" hidden>
+        <button type="button" id="openLibrary" aria-haspopup="dialog"><i data-icon="course"></i>历史与知识库</button>
         <button type="button" id="openMemory" aria-haspopup="dialog"><i data-icon="memory"></i>记忆</button>
         <button type="button" id="newConversation" title="另起话题，保留偏好与学习记录"><i data-icon="plus"></i>新对话</button>
       </div>
@@ -96,6 +104,7 @@
     <div class="sectionTitle"><h1>疑问仓</h1>
       <button class="btn" id="markButton" aria-expanded="false" aria-controls="newMark"><i data-icon="plus"></i>记一条</button></div>
     <div id="newMark" hidden></div>
+    <div id="doubtNotebook"></div>
     <div id="replayBody" aria-live="polite"></div>
     <div id="doubtList"></div>
   </section>
@@ -103,7 +112,18 @@
   <!-- 复习页 -->
   <section class="view" id="view-review">
     <div class="sectionTitle"><h1>间隔复习</h1><a href="#/doubts">复现子点 <i data-icon="next"></i></a></div>
-    <p class="muted">整站复习只作巩固。独立掌握需要未见过的测验题。</p>
+    <div id="reviewPlan">
+      <div class="planHeading"><h2>艾宾浩斯遗忘曲线</h2>
+        <button type="button" id="reminderButton"><i data-icon="bell"></i><span>设置提醒</span></button>
+      </div>
+      <div class="curveOptions" role="group" aria-label="复习频率">
+        <button type="button" aria-pressed="true" data-curve="spaced">间隔复习</button>
+        <button type="button" aria-pressed="false" data-curve="once">只学一次</button>
+      </div>
+      <div id="forgettingPlot"></div>
+      <small id="curveNote"></small>
+    </div>
+    <div id="reviewNodes"></div>
     <div id="reviewBody"><p class="empty">正在读取…</p></div>
   </section>
 
@@ -113,6 +133,35 @@
     <div id="profileBody"><p class="empty">正在读取…</p></div>
   </section>
 </main>
+
+<dialog id="modeDialog" class="paceDialog" aria-labelledby="modeTitle">
+  <div class="memoryHeader"><h2 id="modeTitle">自选练习</h2><button type="button" aria-label="关闭自选练习" onclick="this.closest('dialog').close()"><i data-icon="close"></i></button></div>
+  <label>从哪一站开始<select id="pickStation"></select></label>
+  <div id="startModes">
+    <button type="button" data-start="guided"><i data-icon="course"></i>本站引导练习 <small>跳过诊断</small></button>
+    <button type="button" data-start="mixed" data-count="3"><i data-icon="compare"></i>跨站练 3 题 <small>短练习</small></button>
+    <button type="button" data-start="mixed" data-count="5"><i data-icon="compare"></i>跨站练 5 题 <small>多练一点</small></button>
+    <button type="button" data-start="test"><i data-icon="profile"></i>直接独立测验 <small>仅计独立首答</small></button>
+  </div>
+</dialog>
+<dialog id="leaveDialog" aria-labelledby="leaveTitle" class="paceDialog">
+  <div class="memoryHeader"><h2 id="leaveTitle">先学到这里？</h2><button type="button" aria-label="关闭" onclick="this.closest('dialog').close()"><i data-icon="close"></i></button></div>
+  <p>暂停后可以从课程页继续。已提交的答案和看过的测验题会保留。</p>
+  <div class="row"><button type="button" class="btn" id="pauseStudy">暂停并退出</button>
+    <button type="button" class="btn ghost" id="endStudy">结束本轮</button></div>
+</dialog>
+<dialog id="reminderDialog" aria-labelledby="reminderTitle" class="paceDialog">
+  <div class="memoryHeader"><h2 id="reminderTitle">定时复习</h2><button type="button" aria-label="关闭复习提醒设置" onclick="this.closest('dialog').close()"><i data-icon="close"></i></button></div>
+  <form id="reminderForm">
+    <label>每天的本地时间 <input id="reminderClock" required type="time" value="20:00"></label>
+    <label><input type="checkbox" id="reminderOn"> 开启站内提醒</label>
+    <small>每天一次，错过会在当天再次打开网页时提醒。不会改变复习排期。</small>
+    <div class="row"><button class="btn">保存设置</button><button type="button" class="btn ghost" id="exportClock">导出到日历</button></div>
+    <p><small>关掉网页后也想收到提醒？导出并将文件导入系统日历，允许日历通知。更改时间或关闭时请同步调整已导入的日程。</small></p>
+    <output role="status"></output>
+  </form>
+</dialog>
+<aside id="reviewAlert" aria-live="polite" hidden><i data-icon="bell"></i><a href="#/review">到复习时间了，查看安排</a><button type="button" aria-label="关闭提醒"><i data-icon="close"></i></button></aside>
 
 <dialog id="centerDialog" aria-labelledby="centerHeading">
   <div class="memoryHeader">
@@ -159,6 +208,10 @@
 <script src="/static/example.js"></script>
 <script src="/static/replay.js"></script>
 <script src="/static/memory.js"></script>
+<script src="/static/notebook.js"></script>
+<script src="/static/pace.js"></script>
+<script src="/static/recall.js"></script>
 <script src="/static/app.js"></script>
+<script src="/static/library.js"></script>
 </body>
 </html>

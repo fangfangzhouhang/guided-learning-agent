@@ -13,6 +13,14 @@
 - **升级旧库**。停服务后先备份 data.db 及同名 SQLite 日志文件。启动时由 init_db 增量迁移。历史概念结论保留，旧题曝光按学生和题号登记，旧错题回填疑问，缺可靠证据的子点不回授掌握。需要回退时停止服务并从升级前的整套备份恢复。旧测试库与新会话请勿混用。
 - **对外边界**。名字只是记录分区，没有身份验证。问答和原话存在数据库，仅适合可信本机演示。不要把数据库或学生原话推到公开仓库。
 
+## 自选学习与资料整理
+
+新版按[自选学习设计](design-flexible-learning.md)实现。打开课程目录旁的「自选练习」可直接选站、做本站练习、跨站练 3 或 5 题、参加独立测验。原推荐入口仍先展示可跳过的摸底题。退出时可选暂停或结束。暂停保留已提交内容，课程页列出最近十个未完成会话。关闭和刷新不能清掉测验曝光。原有数据库增量安装 reminders、library_projects、library_notes、conversation_labels、doubt_pages、doubt_blocks 和 assistant_state.selection。先保留原库备份，避免在演示库执行自动化。
+
+在专用助手入口用「问老师 → 历史与知识库」收纳对话与笔记，疑问仓的「我的页面」单独管理复现线索。复习页的两条曲线是教学示意。站内提醒使用设备本地时间，关闭网页后需将导出的日历文件导入系统日历。无需配置付费模型即可使用这些管理功能。临时访客应先自愿切换长期档案再整理。
+
+浏览器验收在本机临时库运行，使用模拟教师。执行 `python -m tools.smoke_pace --channel msedge --out .venv/screens` 和 `python -m tools.smoke_library --channel msedge --out .venv/screens`，并按原先步骤跑课堂、个人和访客验收。
+
 ## 个人和访客学习助手
 
 先读[个人助手设计](design-personal-assistant.md)和[操作与费用](teacher.md)。双端启动用 `python -m tools.assistant_pair <当前分享主机名>`。本机只输入一次，两个服务各自运行。个人 8016 读本机学习库。访客 18631 单独计费，日常交流也占用原主机名的 20 次共享额度，每次最多输出 400 token。关闭原服务会结束未持久化的访客体验。老课堂 8000 保持离线。仅转发访客端口。双端窗口不自动试调，检查 /api/status 的 assistant、durable、teacher_model、guest_remaining、index_present。刷新旧标签页后再使用。

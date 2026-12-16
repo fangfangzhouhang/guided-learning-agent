@@ -22,11 +22,12 @@ async function api(path, opts) {
 const post = (path, body) => api(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body || {}) });
 
 let courseData = null, concepts = {}, sessionId = null, curQ = null, curStage = "diagnose";
-let exampleShown = false;
+let exampleShown = false, conversation = null, chatRequest = null;
 let selOpt = null, conf = null, chatLoadedFor = "", chatVersion = 0, assistantRole = null;
 
 /* ---------------- router ---------------- */
 function route() {
+  window.studyPace?.invalidate();
   const h = location.hash || "#/course";
   const parts = h.replace("#/", "").split("/");
   const page = parts[0], param = parts[1];
@@ -58,6 +59,11 @@ $("#student").addEventListener("change", () => {
   $("#conceptGrid").replaceChildren();
   $("#expandAll").disabled = true;
   window.assistantPanel?.reset();
+  window.libraryPanel?.reset();
+  window.doubtNotebook?.reset();
+  window.reviewClock?.load();
+  conversation = null;
+  chatRequest?.abort();
   $("#chatlog").replaceChildren();
   $("#chatin").value = "";
   $("#chatsend").disabled = false;
@@ -73,6 +79,7 @@ $("#markButton").onclick = () => {
   const block = $("#newMark");
   block.hidden = !block.hidden;
   $("#markButton").setAttribute("aria-expanded", String(!block.hidden));
+  $("#markButton").innerHTML = block.hidden ? icon("plus") + "记一条" : icon("close") + "取消";
   if (!block.hidden) block.querySelector("select")?.focus();
 };
 
@@ -133,6 +140,7 @@ async function loadCourse() {
   if (who !== student()) return;
   nodeCatalog = data.nodes;
   renderFramework(data, prof.recommendation, reviews);
+  window.studyPace?.paused();
   $("#expandAll").disabled = false;
 }
 
@@ -147,6 +155,7 @@ async function startStudy(conceptId, focus) {
   $("#studyGoal").textContent = "";
   $("#studyMark").replaceChildren();
   $("#qcard").innerHTML = "<p class=\"empty\">正在准备题目…</p>";
+  if (window.studyPace) return window.studyPace.start(conceptId, focus);
   const res = await post("/api/sessions", { student: student(), concept_id: conceptId, focus });
   if (who !== student() || !location.hash.startsWith("#/study/" + conceptId)) return;
   sessionId = res.session.id;
@@ -155,6 +164,7 @@ async function startStudy(conceptId, focus) {
   showQuestion(res.question, curStage);
 }
 function stageUI(stage, done) {
+  if (window.studyPace) return window.studyPace.setStage(stage, done);
   const order = ["diagnose", "guided", "test"];
   document.querySelectorAll("#stageSteps span").forEach(sp => {
     sp.className = done ? "done" : (sp.dataset.stage === stage ? "now" : (order.indexOf(sp.dataset.stage) < order.indexOf(stage) ? "done" : ""));
@@ -184,7 +194,7 @@ function showQuestion(q, stage) {
   if (q.type === "mcq") {
     html += q.options.map((o, i) =>
       `<button class="opt" aria-pressed="false" data-i="${i}" onclick="pickOpt(${i})">
-         <span class="optionKey">${"ABCDEFGH"[i]}</span><span>${esc(o)}</span>${icon("check",18)}
+         <span class="optionKey">${"ABCDEFGH"[i]}</span><span>${esc(o)}</span>${icon("selected",18)}
        </button>`).join("");
     html += confidence + "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitMCQ()\">提交答案</button>";
   } else if (q.type === "numeric") {
@@ -195,7 +205,7 @@ function showQuestion(q, stage) {
     html += confidence + "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitText()\">提交答案</button>";
   }
   if (curStage !== "test") html += "<button class=\"hintlink\" onclick=\"getHint()\">" + icon("hint",17) + " 看提示</button>";
-  else html += "<span class=\"chip review\">测验无提示，问老师计帮助</span>";
+  else html += "<span class=\"chip review\">测验仅计首答，问老师或查笔记计帮助</span>";
   html += "</div><div class=\"feedback\" id=\"fb\"></div>";
   $("#qcard").innerHTML = html;
   if (window.scrollY > 180) $("#view-study").scrollIntoView({block: "start"});
@@ -203,12 +213,15 @@ function showQuestion(q, stage) {
 function pickConf(n) { conf = n; document.querySelectorAll(".confseg button").forEach(b => { b.classList.toggle("sel", +b.dataset.c === n); b.setAttribute("aria-pressed", String(+b.dataset.c === n)); }); }
 function pickOpt(i) { selOpt = i; document.querySelectorAll("#qcard .opt").forEach(b => { b.classList.toggle("sel", +b.dataset.i === i); b.setAttribute("aria-pressed", String(+b.dataset.i === i)); }); }
 async function getHint() {
+  const asked = sessionId, question = curQ;
   try {
     const d = await post("/api/sessions/" + sessionId + "/hint", {});
+    if (asked !== sessionId || question !== curQ || !$("#fb") || $("#submitBtn")?.disabled) return;
     const fb = $("#fb");
     fb.className = "feedback ok";
     fb.innerHTML = "<div class=\"fb-title\">提示 " + d.hint_level + "</div>" + d.hint + (d.demonstration ? "\n\n示范：" + d.demonstration : "");
   } catch (e) {
+    if (asked !== sessionId || question !== curQ || !$("#fb") || $("#submitBtn")?.disabled) return;
     const fb = $("#fb"); fb.className = "feedback bad"; fb.textContent = "这一步不能使用提示。";
   }
 }
@@ -232,35 +245,52 @@ async function doSubmit(body) {
   }
   if (conf) body.confidence = conf;
   const submitted = sessionId;
+  window.studyPace?.lock(true);
   const btn = $("#submitBtn"); if (btn) btn.disabled = true;
   let d;
   try { d = await post("/api/sessions/" + sessionId + "/answer", body); }
-  catch (e) { if (btn) btn.disabled = false; return alert("提交失败，请重试"); }
+  catch (e) {
+    if (sessionId !== submitted || !btn?.isConnected) return;
+    window.studyPace?.lock(false);
+    btn.disabled = false;
+    return alert("提交失败，请重试");
+  }
   if (sessionId !== submitted || !btn?.isConnected) return;
   const fb = $("#fb");
   fb.className = "feedback " + (d.correct ? "ok" : "bad");
   document.querySelectorAll("#qcard button").forEach(b => b.disabled = true);
-  let html = "<div class=\"fb-title\">" + (d.correct ? "答对了" : "再看这一步") + "</div>" + (d.feedback || "");
+  const choice = $("#qcard .opt.sel");
+  if (choice) {
+    choice.classList.add(d.correct ? "right" : "wrong");
+    choice.querySelector(".icon")?.remove();
+    choice.insertAdjacentHTML("beforeend", icon(d.correct ? "circle" : "incorrect", 23));
+  }
+  fb.setAttribute("role", "status");
+  let html = resultMark(d.correct) + esc(d.feedback);
   if (!d.correct && d.node_id) html += "\n已记入疑问仓 · " + esc(nodeName(d.node_id));
   if (d.judge_feedback) html += "\n\n老师点评：" + esc(d.judge_feedback);
   if (d.explanation && !d.demonstration) html += "\n\n解析：" + d.explanation;
   if (d.calibration) html += "\n\n" + d.calibration;
   if (d.demonstration) html += "\n\n示范讲解：" + d.demonstration;
-  if (d.question) html += "<div class=\"row\"><button class=\"btn\" id=\"nextBtn\">继续 →</button></div>";
+  if (d.question && !window.studyPace) html += "<div class=\"row\"><button class=\"btn\" id=\"nextBtn\">继续 →</button></div>";
   fb.innerHTML = html;
+  window.studyPace?.answered(d, fb);
   fb.scrollIntoView({block:"nearest"});
-  if (d.question) {
+  if (d.question && !window.studyPace) {
     const nq = d.question, ns = d.next_stage || curStage;
     $("#nextBtn").onclick = () => showQuestion(nq, ns);
   } else if (d.mastery) {
     showDone(d.mastery, d);
   }
 }
+function resultMark(correct) {
+  return `<div class="fb-title resultMark ${correct ? "right" : "wrong"}">${icon(correct ? "circle" : "incorrect", 28)}${correct ? "答对了" : "答错了，再看这一步"}</div>`;
+}
 function showDone(mastery, result = {}) {
   stageUI("test", true);
   studyMark(curQ);
   const labels = { mastered: "本站独立测验通过", passed_with_help: "本轮练习通过", needs_review: "需要复习" };
-  $("#qcard").innerHTML = "<div class=\"done-panel\"><div class=\"big\">" + (labels[mastery] || "本轮完成") + "</div>" +
+  $("#qcard").innerHTML = "<div class=\"done-panel\">" + (typeof result.correct === "boolean" ? resultMark(result.correct) : "") + "<div class=\"big\">" + (labels[mastery] || "本轮完成") + "</div>" +
     "<p>" + esc(result.feedback || "") + "</p>" +
     (result.nodes?.region ? "<p class='nodeResult'>NPN 工作区 · " +
       (result.nodes.region.status === "mastered" ? "判区与演算均有独立证据" :
@@ -328,6 +358,7 @@ async function loadChat() {
   try {
     const [, h] = await Promise.all([populateChat(), api("/api/chat/" + encodeURIComponent(who))]);
     if (version !== chatVersion || who !== student()) return;
+    conversation = h.conversation ?? null;
     chatLoadedFor = who;
     if (!h.messages.length) {
       addMsg("ai", assistantRole
@@ -335,8 +366,10 @@ async function loadChat() {
         : "你卡在哪一步？可以先挑一个问题，改好后再发送。");
       suggestQuestions();
     }
+    let prompt = "";
     for (const m of h.messages) {
-      if (m.role === "assistant" && m.mode) showTeacherReply({...m, reply:m.content}, "", true);
+      if (m.role === "user") prompt = m.content;
+      if (m.role === "assistant" && m.mode) showTeacherReply({...m, reply:m.content}, prompt, true);
       else addMsg(m.role === "user" ? "me" : "ai", m.content);
     }
   } catch {
@@ -378,6 +411,7 @@ function showTeacherReply(d, text, history = false) {
     source.textContent = d.mode === "dialogue" ? "DeepSeek" : d.mode === "llm" ? "DeepSeek · 课程讲解" :
       d.mode === "local" ? "本地助手" : "本地课程提示";
     answer.append(source);
+    window.libraryPanel?.bookmark(answer, text, d.reply, d.sources);
     if (!history) for (const change of d.memory_changes || []) {
       const button = document.createElement("button");
       button.className = "memoryChange";
@@ -457,7 +491,19 @@ async function sendChat() {
         if (pending.isConnected && elapsed >= 5) pending.textContent = "已等待 " + elapsed + " 秒，暂时不用重复发送。";
       }, 1000);
     }
-    const d = await post("/api/chat", {student: who, message: text, node_id: help ? null : target});
+    const controller = new AbortController();
+    chatRequest = controller;
+    if (pending) {
+      const cancel = document.createElement("button");
+      cancel.type = "button";
+      cancel.className = "stopWaiting";
+      cancel.textContent = "停止等待";
+      cancel.onclick = () => controller.abort();
+      pending.after(cancel);
+      controller.signal.addEventListener("abort", () => cancel.remove(), {once:true});
+    }
+    const d = await api("/api/chat", {method:"POST", headers:{"Content-Type":"application/json"},
+      signal:controller.signal, body:JSON.stringify({student:who, message:text, node_id:help ? null : target, conversation})});
     if (who !== student() || !mine.isConnected) return;
     pending?.remove();
     showTeacherReply(d, text);
@@ -466,14 +512,23 @@ async function sendChat() {
       refreshNodes();
       loadStatus();
     }
-  } catch {
+  } catch (error) {
     if (who === student() && mine.isConnected) {
       pending?.remove();
+      if (error.name === "AbortError") {
+        chatLoadedFor = "";
+        addMsg("ai", "已停止等待。已发出的请求可能仍会计费，稍后可到历史记录查看。");
+        return;
+      }
       addMsg("ai", "请求未完成，未自动重发。请先检查连接，再决定是否重试。");
       if (!inp.value) inp.value = text;
     }
   } finally {
     clearInterval(waiter);
+    if (version === chatVersion) {
+      chatRequest = null;
+      $("#chatlog .stopWaiting")?.remove();
+    }
     if (version === chatVersion && who === student()) {
       $("#chatsend").disabled = false;
       window.assistantPanel?.chatting(false);
@@ -492,7 +547,10 @@ function fmtDue(ts) {
 }
 
 async function loadReview() {
-  const r = await api("/api/reviews/" + encodeURIComponent(student()));
+  const who = student();
+  const r = await api("/api/reviews/" + encodeURIComponent(who));
+  if (student() !== who) return;
+  window.reviewClock?.nodes();
   const badge = $("#dueBadge");
   if (badge) badge.textContent = r.due.length || "";
   function section(title, items, ready) {
@@ -538,6 +596,7 @@ async function refreshDueBadge() {
 
 /* ---------------- boot ---------------- */
 (async () => {
+  window.reviewClock?.load();
   await Promise.all([loadStatus(), loadCourse()]);
   if (!location.hash || location.hash.startsWith("#/course")) {
     $("#view-course").classList.add("active");

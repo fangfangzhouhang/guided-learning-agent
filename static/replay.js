@@ -65,9 +65,11 @@ async function populateChat() {
 }
 
 function showReplay(form) {
+  if ($("#doubtNotebook")) $("#doubtNotebook").hidden = Boolean(form);
   $("#doubtList").hidden = $("#markButton").hidden = Boolean(form);
   $("#newMark").hidden = true;
   $("#markButton").setAttribute("aria-expanded", "false");
+  $("#markButton").innerHTML = icon("plus") + "记一条";
   $("#replayBody").replaceChildren(...(form ? [form] : []));
   window.scrollTo(0, 0);
 }
@@ -82,6 +84,7 @@ async function loadDoubts() {
 }
 
 function renderCards(data) {
+  window.doubtNotebook?.load(data);
   const list = $("#doubtList");
   const due = data.cards.filter(c => c.ready).length;
   list.innerHTML = `<h2>${due} 项到期　·　${data.cards.length} 项排期</h2>`;
@@ -91,7 +94,7 @@ function renderCards(data) {
     card.className = "pcard doubt";
     if (location.hash === "#/doubts/" + c.node_id) card.classList.add("located");
     const entries = c.notes.map(n => `<li>${when(n.created_at)} · ${originLabels[n.source]} · ${markLabels[n.reason]}
-      ${esc(n.question_id)} ${esc(n.misconception || (n.question_id && n.reason === "mistake" ? "错因待查" : ""))}
+      ${esc(n.mistake_label || (n.question_id && n.reason === "mistake" ? "· 错因待查" : ""))}
       ${esc(n.note)}</li>`).join("");
     card.innerHTML = `<div class="cardTop"><span class="chip ${c.ready ? "review" : ""}">${c.ready ? "到期" : "下次"} ${when(c.due)}</span>
       <small>已复现 ${c.attempts} 次</small></div>
@@ -134,10 +137,10 @@ async function takeReplay(node_id) {
     `<label class="opt"><input type="radio" name="option" value="${i}" required> ${esc(o)}</label>`).join("") :
     q.type === "numeric" ? `<label>${esc(q.unit || "数值")}<input type="number" step="any" class="numin" name="val" required></label>` :
     '<textarea name="explain" class="txtin" required placeholder="写下推导过程"></textarea>';
-  form.innerHTML = `<a href="#/course/${r.node_id}">现电</a> / ${esc(r.concept_title)} / ${esc(r.title)}
+  form.innerHTML = `<div class="replayMeter">单题复现　1 / 1 <progress max="1" value="0" aria-label="已完成复现"></progress></div><a href="#/course/${r.node_id}">现电</a> / ${esc(r.concept_title)} / ${esc(r.title)}
     <h3>${r.kind === "repeat" ? "原题巩固 · " + esc(r.application) : r.kind === "transfer" ? "关联应用 · " + esc(r.application) : "原理应用"}</h3>
     <div class="prompt">${promptText(q.context)} ${promptText(q.prompt)}</div>${inputs}
-    <button class="btn">提交复现</button> <button type="button" class="btn ghost">稍后练</button><output></output>`;
+    <button class="btn">提交复现</button> <button type="button" class="btn ghost">退出复现</button><output></output>`;
   form.querySelector('[type="button"]').onclick = () => showReplay(null);
   form.onsubmit = async e => {
     e.preventDefault();
@@ -151,7 +154,7 @@ async function takeReplay(node_id) {
     try {
       const d = await post("/api/replays/" + r.token + "/answer", body);
       if (student() !== who || !form.isConnected) return;
-      form.innerHTML = `<h3>${d.correct ? "答对了" : "回看这一步"} · ${esc(d.title)}</h3>
+      form.innerHTML = `<div class="replayMeter">已完成 1 题<progress max="1" value="1" aria-label="已完成复现"></progress></div><h3 class="resultMark ${d.correct ? 'right' : 'wrong'}">${icon(d.correct ? "circle" : "incorrect", 27)} ${d.correct ? "答对了" : "答错了，回看这一步"} · ${esc(d.title)}</h3>
         ${q.id === "dis_g2" ? clippingPlot() : ""}
         <p>${esc(d.explanation)}</p><p>已重新排期 · ${when(d.due)}。复现不计入掌握。</p>
         <button type="button" class="btn">回到疑问仓</button>`;

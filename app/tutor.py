@@ -16,12 +16,14 @@ from __future__ import annotations
 
 import math
 
+from . import learning_options as options
 from . import chat_help, elo, evidence, grounding, knowledge, llm, replay, review, skills, storage
 
 
 # ---------- session flow ----------
 
-def start_session(student: str, concept_id: str, focus: str | None = None) -> dict:
+def start_session(student: str, concept_id: str, focus: str | None = None,
+                  start_stage: str = "diagnose", batch_size: int | None = None) -> dict:
     concept = knowledge.get_concept(concept_id)
     if not concept:
         raise ValueError(f"unknown concept: {concept_id}")
@@ -29,26 +31,85 @@ def start_session(student: str, concept_id: str, focus: str | None = None) -> di
         raise ValueError("请填写学生名")
     if focus and (focus not in skills.NODES or skills.NODES[focus].concept != concept_id):
         raise ValueError("unknown focus")
-    session = storage.create_session(student, concept_id)
-    if focus:
-        storage.record_event(session["id"], "focus", {"node_id": focus})
-    question = knowledge.get_question(concept_id, "diagnose", 0)
-    return {
-        "session": session,
-        "message": (
-            f"我们来学「{concept['title']}」。先不急着讲，我先问你一个问题，"
-            "看看你现在的理解到哪一步了——答错完全没关系，这一步就是用来定位问题的。"
-        ),
-        "question": skills.public(question, concept_id),
-        "stage": "diagnose",
-    }
+    if start_stage not in ("diagnose", "guided", "test", "mixed"):
+        raise ValueError("无效的学习阶段")
+    if batch_size not in (None, 3, 5):
+        raise ValueError("每组可选 3 或 5 题")
+    with storage.transaction():
+        session = storage.create_session(student, concept_id)
+        sid = session["id"]
+        if focus:
+            storage.record_event(sid, "focus", {"node_id": focus})
+        if start_stage == "mixed":
+            ids = options.remaining_items(concept_id, [])[:batch_size or 3]
+            if not ids:
+                raise ValueError("暂时没有可用的练习题")
+            storage.record_event(sid, "practice_batch", {"size": len(ids), "items": ids})
+            out = {}
+            _advance(session, out, "guided", 0, "从所选站点开始跨站练习。")
+            return options.snapshot(storage.get_session(sid), out)
+        if batch_size or start_stage != "diagnose":
+            size = min(batch_size or 3, knowledge.stage_size(concept_id, "guided"))
+            storage.record_event(sid, "practice_batch", {"size": size})
+        if start_stage != "diagnose":
+            out = control(sid, start_stage)
+            out["message"] = out["feedback"]
+            return out
+        return options.snapshot(session, {
+            "message": (
+                f"我们来学「{concept['title']}」。先不急着讲，我先问你一个问题，"
+                "看看你现在的理解到哪一步了——答错完全没关系，这一步就是用来定位问题的。"
+            ),
+            "question": options.public(session, options.current_question(session)),
+        })
 
 
-def _current_question(session: dict) -> dict:
-    q = knowledge.get_question(session["concept_id"], session["stage"], session["q_index"])
-    if q is None:
-        raise ValueError("no question at current position")
-    return q
+def control(session_id, action, batch_size=None):
+    """Only forward transitions are allowed. No action can complete an assessment."""
+    with storage.transaction():
+        s = storage.get_session(session_id)
+        if not s or s["status"] != "in_progress":
+            raise ValueError("session not active")
+        stage = s["stage"]
+        events = storage.list_events(session_id)
+        out = {"action": action}
+        if action == "resume":
+            if stage != "break":
+                out["question"] = options.public(s, options.current_question(s, events))
+            return options.snapshot(s, out, events)
+        if action == "exit":
+            storage.update_session(session_id, status="abandoned")
+        elif action == "guided" and stage == "diagnose":
+            _next_guided(s, out, events)
+        elif action == "test" and stage in ("diagnose", "guided", "break"):
+            if stage == "guided" and options.progress(s, events)["retry"]:
+                _mark_unresolved(s, options.current_question(s, events))
+            _advance(s, out, "test", 0, _TEST_NOTICE)
+        elif action == "skip" and stage == "guided" and options.progress(s, events)["retry"]:
+            _mark_unresolved(s, options.current_question(s, events))
+            _next_guided(s, out, events)
+        elif action == "more" and stage == "break":
+            if batch_size not in (3, 5):
+                raise ValueError("每组可选 3 或 5 题")
+            ids = options.remaining_items(s["concept_id"], events)[:batch_size]
+            if not ids:
+                raise ValueError("本次可用的引导练习已完成")
+            storage.record_event(session_id, "practice_batch", {"size": len(ids), "items": ids})
+            _advance(s, out, "guided", 0, "本组是跨站练习。独立测验仍回到原站。")
+        else:
+            raise ValueError("当前阶段不支持这项操作")
+        storage.record_event(session_id, "control", {"from": stage, "action": action})
+        return options.snapshot(storage.get_session(session_id), out)
+
+
+def _mark_unresolved(session, question):
+    # A skipped retry must not erase an unresolved weakness in the assessed station.
+    # Mistakes in a different station already affect that item's own node and doubts.
+    if options.item_concept(session, question) == session["concept_id"]:
+        storage.update_session(session["id"], weak=1)
+
+
+_TEST_NOTICE = "进入独立测验。提示已关闭，同题只有第一次提交能作为证据。"
 
 
 def request_hint(session_id: str) -> dict:
@@ -62,7 +123,7 @@ def _request_hint(session_id: str) -> dict:
         raise ValueError("session not active")
     if session["stage"] == "test":
         raise ValueError("独立测验阶段不能使用提示——这一步就是要验证你能不能独立完成")
-    question = _current_question(session)
+    question = options.current_question(session)
     hints_used = session["hints_used"]
     events = storage.list_events(session_id)
     tried = any(e["kind"] == "answer" and e["payload"]["question_id"] == question["id"]
@@ -134,13 +195,14 @@ def answer(session_id: str, payload: dict, *, displayed=None) -> dict:
     session = storage.get_session(session_id)
     if not session or session["status"] != "in_progress":
         raise ValueError("session not active")
-    question = _current_question(session)
+    question = options.current_question(session)
     if displayed and displayed != question["id"]:
         raise ValueError("题目已更新")
     # Never hold a SQLite write lock while waiting for the optional judge.
     verdict = _judge(question, payload)
     with storage.transaction():
-        if storage.get_session(session_id) != session:
+        if (storage.get_session(session_id) != session
+                or options.current_question(session)["id"] != question["id"]):
             raise ValueError("会话已更新，请刷新")
         return _apply(session, question, payload, *verdict)
 
@@ -160,13 +222,14 @@ def _apply(session, question, payload, correct, misconception, extra):
             columns.append("quantity")
         else:
             correct = False
+    cid = options.item_concept(session, question)
     key = skills.owner(cid, qid, misconception)
     epoch = evidence.observe(student, key, correct)
     if key and not correct:
         replay.capture(student, key, "mistake", source="answer", question_id=qid,
                        misconception=misconception)
     confidence = payload.get("confidence")
-    record = {"stage": stage, "question_id": qid, "node_id": key, "correct": correct,
+    record = {"stage": stage, "concept_id": cid, "question_id": qid, "node_id": key, "correct": correct,
               "misconception": misconception, "confidence": confidence, "epoch": epoch,
               "first": first, "columns": columns, "hints": session["hints_used"]}
     if qid == "basics_t1":
@@ -202,41 +265,58 @@ def _apply(session, question, payload, correct, misconception, extra):
             result.update(action=status, mastery=status, nodes=nodes, feedback=feedback[status])
             result["solutions"] = [q["explanation"] for q in knowledge.get_concept(cid)["questions"]["test"]]
     elif stage == "guided" and not correct and not attempts:
-        result.update(action="retry_with_demo", next_stage="guided", question=skills.public(question, cid),
+        result.update(action="retry_with_demo", next_stage="guided", question=options.public(session, question),
                       demonstration=question.get("demonstration"),
                       feedback="先看推导，再自己做一次。重试只用于练习。")
     else:
         if not correct and stage == "guided":
-            storage.update_session(sid, weak=1)
+            _mark_unresolved(session, question)
         if not correct and stage == "diagnose":
             result["demonstration"] = question.get("demonstration")
+        _next_guided(session, result, storage.list_events(sid), misconception)
+    return options.snapshot(storage.get_session(sid), result)
+
+
+def _next_guided(session, result, events, misconception=None):
+    sid, cid = session["id"], session["concept_id"]
+    batch = options.batch(events)
+    if batch and batch.get("items"):
+        idx = session["q_index"] + 1
+        if idx < batch["size"]:
+            _advance(session, result, "guided", idx, "继续本组跨站练习。")
+            return
+    else:
         focus = next((e["payload"]["node_id"] for e in events if e["kind"] == "focus"), None)
-        done = {a["question_id"] for a in prior + [record] if a["stage"] == "guided"}
-        choice = skills.select_guided(student, cid, misconception, focus, done)
-        if choice:
-            idx, trace = choice
-            storage.record_event(sid, "selection", trace)
-            result["selection"] = trace["reason"]
-            why = {"diagnosis": "先练与你刚才的误区对应的步骤。",
-                   "focus": "先练你选中的子知识点。",
-                   "history": "先复查过去容易出错的步骤。",
-                   "elo": "接下来做一道与你当前水平匹配的练习。",
-                   "course": "按课程顺序继续，换个角度试一试。"}
-            _advance(session, result, "guided", idx, why[trace["reason"]])
-        else:
-            _advance(session, result, "test", 0, "进入独立测验。提示已关闭，同题只有第一次提交能作为证据。")
-    result["session"] = storage.get_session(sid)
-    return result
+        done = {e["payload"]["question_id"] for e in events
+                if e["kind"] == "answer" and e["payload"]["stage"] == "guided"}
+        if not batch or len(done) < batch["size"]:
+            choice = skills.select_guided(session["student"], cid, misconception, focus, done)
+            if choice:
+                idx, trace = choice
+                storage.record_event(sid, "selection", trace)
+                result["selection"] = trace["reason"]
+                why = {"diagnosis": "先练与你刚才的误区对应的步骤。",
+                       "focus": "先练你选中的子知识点。",
+                       "history": "先复查过去容易出错的步骤。",
+                       "elo": "接下来做一道与你当前水平匹配的练习。",
+                       "course": "按课程顺序继续，换个角度试一试。"}
+                _advance(session, result, "guided", idx, why[trace["reason"]])
+                return
+    if batch:
+        storage.update_session(sid, stage="break")
+        result.update(action="break", next_stage="break", feedback="本组练习已结束。")
+    else:
+        _advance(session, result, "test", 0, _TEST_NOTICE)
 
 
 def _advance(session, result, stage, idx, message):
     sid, cid = session["id"], session["concept_id"]
-    q = knowledge.get_question(cid, stage, idx)
+    q = options.current_question({**session, "stage": stage, "q_index": idx})
     if stage == "test":
         evidence.reserve(session["student"], cid, q["id"], sid)
     storage.update_session(sid, stage=stage, q_index=idx)
     result.update(action="next_in_stage" if stage == session["stage"] else "advance",
-                  next_stage=stage, question=skills.public(q, cid), feedback=message)
+                  next_stage=stage, question=options.public(session, q), feedback=message)
 
 
 def _calibration(confidence, correct: bool) -> str | None:

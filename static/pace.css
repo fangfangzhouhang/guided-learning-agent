@@ -1,0 +1,87 @@
+/* Shared controls for a short study session and review planning. */
+.crumb,.planHeading,#studyMeter>div,#reviewAlert {display:flex;align-items:center;justify-content:space-between;gap:12px}
+.crumb {margin-bottom:12px}
+#studyExit,#reminderButton,#skipExample,.stopWaiting {display:inline-flex;align-items:center;justify-content:center;gap:6px;min-height:42px;font-size:14px;color:var(--brand-dark)}
+#studyExit,#reminderButton {flex:none;border:1px solid var(--edge);padding:6px 13px;background:var(--card);border-radius:22px}
+#stageSteps {margin:18px 0 13px;background:var(--panel);border-radius:14px;padding:4px;gap:4px}
+#stageSteps button {min-height:41px;flex:1;border-radius:11px;color:var(--muted);font-size:15px}
+#stageSteps button.now {color:var(--on-brand);background:var(--brand);opacity:1;font-weight:650}
+#stageSteps button:enabled {background:var(--card);color:var(--brand-dark);box-shadow:inset 0 0 0 1px var(--edge)}
+#stageSteps button:enabled:hover {box-shadow:inset 0 0 0 1px var(--brand)}
+#studyMeter,.replayMeter {font-size:14px;color:var(--muted);margin:0 2px 20px;font-variant-numeric:tabular-nums}
+#studyMeter b {font-weight:550;color:var(--ink)}
+#view-study progress,.replayMeter progress {display:block;width:100%;height:7px;margin:7px 0 0;border:none;border-radius:10px;background:var(--edge);overflow:hidden}
+progress::-webkit-progress-bar {background:var(--edge)}
+progress::-webkit-progress-value {background:var(--brand);border-radius:10px}
+progress::-moz-progress-bar {background:var(--brand)}
+#pausedSessions {margin-top:14px;padding:10px 16px;background:var(--card);border:1px solid var(--line);border-radius:14px;font-size:15px}
+#pausedSessions summary {color:var(--brand-dark);padding:6px 0}
+#pausedSessions a {display:block;padding:12px 0;color:var(--ink);border-top:1px solid var(--line)}
+.resultMark {display:flex;align-items:center;gap:9px}
+.resultMark.right,.opt.sel.right {color:var(--brand-dark)}
+.resultMark.wrong,.opt.sel.wrong,.opt.sel.wrong .icon {color:var(--danger)}
+.opt.sel.wrong {background:var(--danger-bg);border:1.5px dashed var(--danger)}
+.opt.sel:disabled {opacity:1}
+.opt.sel.wrong .optionKey {color:inherit}
+.resultMark .icon {stroke-width:2}
+.done-panel .resultMark {margin:0 0 18px}
+#skipExample,.stopWaiting {text-decoration:underline;text-underline-offset:4px}
+.batchChoices {border-top:1px solid var(--edge);margin-top:17px;padding-top:10px;white-space:normal}
+.batchChoices .row:empty {display:none}
+.batchChoices .row {margin-top:12px}
+.batchChoices button,.feedback .row button {min-height:44px}
+.paceDialog {border:1px solid var(--edge);background:var(--card);color:var(--ink);border-radius:20px;max-height:90dvh;width:min(428px,calc(100% - 24px));max-width:none;padding:0 22px 22px}
+.paceDialog::backdrop {background:#0007}
+.paceDialog p {color:var(--muted);margin:12px 0 4px}
+.paceDialog .memoryHeader button,#reviewAlert button {width:44px;height:44px}
+body:has(.paceDialog[open]) {overflow:hidden}
+#reviewPlan {border:1px solid var(--line);border-radius:20px;background:var(--card);padding:22px 26px}
+.planHeading {flex-wrap:wrap;gap:6px}
+.planHeading h2 {font-size:20px}
+.curveOptions {display:inline-flex;align-items:center;gap:16px;margin:12px 0}
+.curveOptions button {font-size:14px;color:var(--muted);min-height:38px;border-bottom:2px solid transparent}
+.curveOptions [aria-pressed=true]{border-color:var(--brand);color:var(--brand-dark);font-weight:650}
+#forgettingPlot svg {display:block;width:100%;max-height:236px}
+#forgettingPlot text {fill:var(--muted);font-size:13px}
+#curveNote {display:block;margin-top:10px}
+#reminderForm label {display:flex;gap:9px;align-items:center;margin:12px 0}
+#reminderForm input[type=time]{border:1px solid var(--edge);border-radius:10px;background:var(--field);padding:7px 11px;margin-left:auto;min-width:120px}
+#reminderOn {width:19px;height:19px;margin:0}
+#reminderForm output {font-size:14px;color:var(--brand-dark)}
+#reviewAlert {position:fixed;top:80px;left:50%;transform:translateX(-50%);z-index:25;background:var(--card);border:1px solid var(--edge);box-shadow:var(--shadow);border-radius:18px;width:max-content;max-width:94vw;padding:6px 6px 6px 16px;font-size:15px}
+#reviewAlert a {color:var(--ink)}
+#reviewBody {margin-top:14px}
+#reviewNodes a {display:flex;justify-content:space-between;align-items:center;color:var(--ink);font-size:15px;min-height:48px}
+#reviewNodes {margin-top:12px}
+@media(max-width:600px) {
+  #stageSteps button {font-size:14px}
+  #reviewPlan {padding:16px}
+  #studyMeter {font-size:13px;margin-bottom:15px}
+  .planHeading h2 {font-size:17px}
+  #reminderButton {padding:6px 10px;font-size:13px}
+  #reviewAlert {top:65px}
+  #view-review .sectionTitle a {font-size:14px}
+  #studyExit {padding-inline:10px}
+  .feedback {padding:15px}
+  .paceDialog {padding:0 16px 16px}
+  .batchChoices .btn {padding-inline:13px;font-size:15px}
+}
+#chooseStart {display:inline-flex;align-items:center;gap:5px;color:var(--brand-dark);margin-left:auto;font-size:14px;min-height:44px}
+#pickStation {display:block;margin:8px 0 16px;border:1px solid var(--edge);border-radius:10px;background:var(--field);width:100%;padding:9px;color:var(--ink)}
+#startModes button {display:flex;align-items:center;gap:9px;border-top:1px solid var(--line);width:100%;min-height:58px;text-align:left}
+#startModes button:hover {background:var(--panel)}
+#startModes small {margin-left:auto;font-size:13px}
+#assistantTools #openMemory {background:transparent}
+#view-study .crumb {position:sticky;top:71px;z-index:5;background:var(--bg);padding:6px 0}
+html:has(#view-study.active){scroll-padding-top:137px}
+@media(max-width:760px){
+  #view-study .crumb {top:61px}
+  html:has(#view-study.active){scroll-padding-top:122px}
+}
+@media(max-width:380px){
+  #view-course .sectionTitle {gap:8px}
+  #view-course .sectionTitle h2{font-size:18px}
+  #startModes button {font-size:15px;gap:5px}
+  #startModes small {font-size:12px}
+  #assistantTools button {font-size:13px}
+}

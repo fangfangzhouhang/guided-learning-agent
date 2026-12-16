@@ -2,7 +2,7 @@
 from copy import deepcopy
 import hashlib
 
-from . import knowledge, storage
+from . import learning_options, storage
 
 
 def _order(session_id: str, question_id: str, size: int) -> list[int]:
@@ -27,9 +27,7 @@ def restore(session_id: str, payload: dict) -> dict:
     session = storage.get_session(session_id)
     if not session or session["status"] != "in_progress":
         raise ValueError("session not active")
-    q = knowledge.get_question(session["concept_id"], session["stage"], session["q_index"])
-    if q is None:
-        raise ValueError("no question at current position")
+    q = learning_options.current_question(session)
     out = dict(payload)
     supplied_id = out.pop("question_id", None)
     if supplied_id is not None and supplied_id != q["id"]:

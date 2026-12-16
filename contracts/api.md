@@ -60,3 +60,12 @@ POST /api/chat 可能附带 reason，取值为 no_index、retrieval_error、no_e
 `POST /api/chat` 正常返回的 `Server-Timing` 头用毫秒记录 total，按实际路径附加 retrieval（课程检索）、deepseek（外部生成请求）。不传问题原文或学生标识。生成请求耗时不能证明模型成功返回。纯能力范围问句进入自然对话，夹带专业追问时仍须核验课程依据。
 
 三个分享入口的 assistant 均为 guest。个人中心复用 status、memory、framework、reviews 的只读接口。开启长期档案仍须显式确认并调用原有 guest-memory 接口。普通离线启动不会自动启用付费模型。
+
+## 自选学习与资料接口
+
+- `POST /api/sessions` 增加 start_stage（diagnose、guided、mixed、test）和 batch_size（3 或 5）。mixed 直接从全章引导题中按关联性选一组。普通首组仅覆盖本站。默认诊断且不传批量参数时兼容旧流程。响应中的 session.stage 表示服务器已到达的位置。progress 提供 current、total、completed、remaining、retry、more、mixed、batch。跨站题的 concept_id 标明实际来源，独测始终属于会话的起始站。
+- `GET /api/active/{student}` 返回最近十轮可继续的分批会话。向 `POST /api/sessions/{id}/control` 传 action。resume 继续，guided 跳过诊断，test 开始独测，skip 放弃错题重试，more 在 break 时接收 batch_size，exit 结束并禁用该会话。暂停只离开页面。旧题曝光不清空，进入独测后不能退回练习。
+- `GET /api/chat/{student}` 另返回 conversation，提交消息时带回该编号可检测其他标签页的切换。专用入口的 `GET /api/library/{student}` 返回当前会话、历史、项目、笔记和独测标志。按 note 或 conversation 查询详情，before 向前翻页。确认查阅资料时用 POST 的 consult 将当前独测计为有帮助。POST /api/library 支持 rename、move、archive、restore、open、project、rename_project、delete_project、note、delete_note。只有受控助手入口提供历史库。
+- `GET /api/notebook/{student}` 返回 pages 和 sources。`POST /api/notebook` 用 page、block、delete_page、delete_block 操作。既有页面更新必须传 revision。新建时可传 sources，条目可关联 source_id 或 node_id。引用仅指向本人的记录。
+- `GET /api/reminder/{student}` 读取 enabled 和 clock。`POST /api/reminder` 传 student、布尔 enabled 和 24 小时 HH:MM。保存设备本地时刻，站内提示与日历导出均不修改原调度。
+- 所有访客操作仍由中间件绑定身份，跨访客访问会话、页面、归档和设置均拒绝。访客临时档案和持久档案各用自己的数据库。

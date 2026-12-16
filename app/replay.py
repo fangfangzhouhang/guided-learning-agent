@@ -82,7 +82,12 @@ def queue(student, now=None):
         notes = {}
         for row in db.execute("SELECT node,source,reason,note,question_id,misconception,created_at "
                               "FROM doubts WHERE student=? ORDER BY id DESC", (student,)):
-            notes.setdefault(row["node"], []).append(dict(row))
+            entry = dict(row)
+            if row["misconception"]:
+                entry["mistake_label"] = next(
+                    (c["misconceptions"][row["misconception"]] for c in knowledge.CONCEPTS.values()
+                     if row["misconception"] in c["misconceptions"]), None)
+            notes.setdefault(row["node"], []).append(entry)
         return [{**location(r["node"]), "due": r["due"], "ready": r["due"] <= now,
                  "attempts": r["attempts"], "notes": notes.get(r["node"], []),
                  "last_question": r["last_qid"]}

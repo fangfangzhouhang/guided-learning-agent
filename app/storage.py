@@ -64,6 +64,9 @@ def init_db() -> None:
     with _conn() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS reminders (
+                student TEXT PRIMARY KEY, enabled INTEGER NOT NULL, clock TEXT NOT NULL
+            );
             CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
             CREATE TABLE IF NOT EXISTS item_exposure (
                 student TEXT, concept TEXT, qid TEXT, first_session TEXT, consumed INTEGER,
@@ -136,8 +139,9 @@ def init_db() -> None:
             );
             """
         )
-        from . import memory
+        from . import memory, notebook
         memory.install(conn)
+        notebook.install(conn)
         # Lightweight migrations for V0.1 databases.
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
         if "q_index" not in cols:

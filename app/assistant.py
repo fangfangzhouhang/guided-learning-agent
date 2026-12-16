@@ -182,13 +182,15 @@ def _dialogue(message, system, history, intent, facts, changes, prefs):
     return {"mode": "local", "reply": text, "sources": [], "reason": reason, "link": link}
 
 
-def chat(student, message, node_id=None):
+def chat(student, message, node_id=None, *, conversation=None):
     if not student or not message or (node_id and node_id not in skills.NODES):
         raise ValueError("请检查学生、消息和所选子点")
     if re.search(r"\bsk-[a-zA-Z0-9_-]{12,}", message):
         raise ValueError("请勿在聊天中填写密钥")
     # Bound the write lock to local data. No retrieval or model calls under it.
     with storage.transaction() as db:
+        if conversation is not None and memory.state(db, student)["conversation"] != conversation:
+            raise ValueError("对话已在另一页面切换，请刷新后再发送")
         assisted = tutor.mark_chat_assistance(student, db)
         enabled = memory.state(db, student)["enabled"]
         changes = memory.apply_statement(student, message) if enabled else []

@@ -120,7 +120,7 @@ def build_demo(directory, *, memory_root=None, hostname=None):
         if fresh:
             return Response(status_code=403)
         if request.method == "GET" and (re.fullmatch(
-                r"/api/(framework|reviews|profile|doubts|chat)/" + guest, path)
+                r"/api/(framework|reviews|profile|doubts|chat|notebook|library|reminder|active)/" + guest, path)
                 or path == "/api/memory/" + guest):
             return await call_next(request)
         if request.method == "POST" and path.startswith("/api/"):
@@ -131,13 +131,13 @@ def build_demo(directory, *, memory_root=None, hostname=None):
             length = request.headers.get("content-length", "")
             if not length.isdecimal() or len(length) > 5 or int(length) > 16384:
                 return Response(status_code=413)
-            session = re.fullmatch(r"/api/sessions/([a-f0-9-]+)/(hint|answer)", path)
+            session = re.fullmatch(r"/api/sessions/([a-f0-9-]+)/(hint|answer|control)", path)
             if session:
                 row = storage.get_session(session[1])
                 if not row or row["student"] != guest:
                     return Response(status_code=403)
             elif (re.fullmatch(r"/api/(chat|doubts|sessions|replays|replays/[a-f0-9]+/answer)", path)
-                  or path in ("/api/memory", "/api/guest-memory")):
+                  or path in ("/api/memory", "/api/guest-memory", "/api/library", "/api/notebook", "/api/reminder")):
                 try:
                     payload = await request.json()
                 except ValueError:

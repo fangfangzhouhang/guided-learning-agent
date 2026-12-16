@@ -68,12 +68,13 @@ $("#markButton").onclick = () => {
 };
 
 /* ---------------- status / offline diagnosis ---------------- */
-let statusTimer;
+let statusTimer, serverChatHelp = false;
 async function loadStatus() {
   clearTimeout(statusTimer);
   const pill = $("#statusPill");
   try {
     const s = await api("/api/status");
+    serverChatHelp = s.chat_help === true;
     const guest = Number.isInteger(s.guest_remaining);
     $("#chatin").maxLength = guest ? 800 : 2000;
     const ready = s.teacher_model && s.index_present && (!guest || s.guest_remaining > 0);
@@ -84,9 +85,9 @@ async function loadStatus() {
     const diag = $("#chatDiag");
     diag.style.display = "block";
     diag.textContent = !s.index_present
-      ? "课程索引尚未就绪，提问只会记录，不调用模型。"
-      : guest ? (s.guest_remaining ? "访客共享剩余 " + s.guest_remaining + " 次。提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，请勿填写隐私信息。" : "本次分享的 20 次模型调用已用完，仍可查看课程提示和记录疑问。")
-      : s.teacher_verified ? "个人版 · 提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，按用量计费。"
+      ? "课程索引尚未就绪，仍可问使用方法或记录疑问。"
+      : guest ? (s.guest_remaining ? "访客共享剩余 " + s.guest_remaining + " 次。课程提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，请勿填写隐私信息。" : "本次分享的 20 次模型调用已用完，仍可查看课程提示和记录疑问。")
+      : s.teacher_verified ? "个人版 · 课程提问会将近期对话、学习摘要和课程依据发送给 DeepSeek，按用量计费。"
       : s.teacher_model ? "先查课程资料，再根据出处回答。" : "未连接大模型，可查阅课程提示并记录疑问。";
     if (!s.index_present && s.teacher_model && location.hash === "#/chat") {
       statusTimer = setTimeout(loadStatus, 15000);
@@ -254,6 +255,23 @@ function showDone(mastery, result = {}) {
 }
 
 /* ---------------- chat page ---------------- */
+// Only exact non-course requests qualify. A greeting followed by a subject
+// question still needs the normal retrieval and assessment checks.
+const helpTopics = api("/static/chat-help.json").then(items =>
+  items.map(item => ({...item, pattern: new RegExp("^(?:" + item.match + ")$", "u")}))).catch(() => []);
+
+function chatHelp(items, text) {
+  if (text.length > 80) return null;
+  const value = text.normalize("NFKC").toLowerCase().replace(/您/gu, "你").replace(/[\s,。.!?、~…:;]+/gu, "");
+  const short = value.replace(/^(?:老师)?(?:(?:你好|哈喽|嗨|hello|hi)[呀啊]?)?(?:老师)?(?:请问(?:一下)?|麻烦问一下)?/u, "");
+  for (const phrase of [value, short]) {
+    const plain = phrase.replace(/[呀啊呢嘛啦哦哇]+$/u, "");
+    const found = items.find(item => item.pattern.test(phrase) || item.pattern.test(plain));
+    if (found) return found;
+  }
+  return null;
+}
+
 function suggestQuestions() {
   const group = document.createElement("div");
   group.className = "starterQuestions";
@@ -305,6 +323,18 @@ function showTeacherReply(d, text) {
   const answer = addMsg("ai", d.reply);
   if (d.reason === "quota") answer.append("\n本次访客额度已用完。");
   if (d.test_assisted) answer.append("\n测验期间问老师，本轮已标记为有帮助。");
+  if (d.mode === "help") {
+    answer.classList.add("helpReply");
+    if (d.link === "course" || d.link === "doubts") {
+      const link = document.createElement("a");
+      link.className = "savedQuestion";
+      link.href = "#/" + d.link;
+      link.innerHTML = icon(d.link, 17) + (d.link === "course" ? " 查看课程目录" : " 打开疑问仓") + " →";
+      answer.append(link);
+    }
+    $("#chatlog").scrollTop = 1e9;
+    return;
+  }
   if (d.sources?.length) {
     const sources = document.createElement("details");
     sources.className = "chatSources";
@@ -337,24 +367,36 @@ async function sendChat() {
   const who = student(), inp = $("#chatin"), text = inp.value.trim();
   if (!text || $("#chatsend").disabled) return;
   $(".starterQuestions")?.remove();
-  addMsg("me", text); inp.value = "";
+  const mine = addMsg("me", text); inp.value = "";
   $("#chatsend").disabled = true;
-  const pending = addMsg("ai waiting", "正在查课程资料，首次加载模型可能需要一些时间…");
+  const target = $("#chatTarget").value || null;
+  let pending;
   try {
-    const d = await post("/api/chat", { student: who, message: text, node_id: $("#chatTarget").value || null });
-    if (who !== student() || !pending.isConnected) return;
-    pending.remove();
+    const help = chatHelp(await helpTopics, text);
+    if (who !== student() || !mine.isConnected) return;
+    // A previously launched desktop process keeps its key in memory. Until
+    // its next launch, render the navigation/help card entirely in the UI.
+    if (help && !serverChatHelp) {
+      showTeacherReply({...help, mode: "help"}, text);
+      return;
+    }
+    if (!help) pending = addMsg("ai waiting", "正在查课程资料，首次加载模型可能需要一些时间…");
+    const d = await post("/api/chat", {student: who, message: text, node_id: help ? null : target});
+    if (who !== student() || !mine.isConnected) return;
+    pending?.remove();
     showTeacherReply(d, text);
-    refreshNodes();
+    if (d.mode !== "help") {
+      refreshNodes();
+      loadStatus();
+    }
   } catch {
-    if (who === student() && pending.isConnected) {
-      pending.textContent = "请求未完成，未自动重发。请先检查连接，再决定是否重试。";
-      pending.classList.remove("waiting");
+    if (who === student() && mine.isConnected) {
+      pending?.remove();
+      addMsg("ai", "请求未完成，未自动重发。请先检查连接，再决定是否重试。");
       if (!inp.value) inp.value = text;
     }
   } finally {
     $("#chatsend").disabled = false;
-    loadStatus();
   }
 }
 $("#chatsend").addEventListener("click", sendChat);

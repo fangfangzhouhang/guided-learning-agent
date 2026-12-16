@@ -230,12 +230,39 @@ def walk(page, base, width, out):
             assert page.get_attribute(".savedQuestion", "href") == "#/doubts/region"
             assert not page.locator(".waiting").count()
             page.unroute("**/api/chat", example_answer)
+            page.fill("#chatin", "你是谁")
+            page.click("#chatsend")
+            page.locator(".helpReply").wait_for()
+            assert "AI 助教" in page.inner_text(".helpReply")
+            assert page.get_attribute(".helpReply a", "href") == "#/course"
+            assert not page.locator(".waiting, .helpReply .chatSources").count()
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     palette(page, "light")
     page.reload(wait_until="networkidle")
     assert page.get_attribute("html", "data-theme") == "light"
+    # Simulate the desktop process already running before the upgrade. Its
+    # in-memory credentials must not be needed to answer navigation questions.
+    page.route("**/api/status", lambda route: route.fulfill(json={
+        "guest_remaining": 20, "index_present": True, "teacher_model": "demo"}))
+    page.route("**/api/chat", example_answer)
+    page.reload(wait_until="networkidle")
+    page.click(".account summary")
+    page.fill("#student", f"smoke-{width}")
+    page.locator("#student").blur()
+    page.click("#saveName")
+    page.click('[data-nav="chat"]')
+    page.get_by_text("你是谁", exact=True).wait_for()
+    for message, link in [("老师，请问您是谁？", "#/course"), ("疑问仓在哪？", "#/doubts")]:
+        page.fill("#chatin", message)
+        page.click("#chatsend")
+        page.locator(f'.helpReply a[href="{link}"]').wait_for()
+        assert not page.locator(".waiting").count()
+    if out:
+        page.screenshot(path=str(out / f"chat-help-light-{width}.png"))
+    assert len(calls) == 1  # Only the original mock course question
+    assert "20" in page.inner_text("#chatDiag")
     assert not errors, errors
-    print(f"{width}px: lesson, circuit, mark, assessment, transfer, reschedule, framework, themes OK")
+    print(f"{width}px: chat help, lesson, circuit, mark, assessment, transfer, reschedule, framework, themes OK")
 
 
 def main():

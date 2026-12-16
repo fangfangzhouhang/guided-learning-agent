@@ -16,7 +16,7 @@ from __future__ import annotations
 
 import math
 
-from . import elo, evidence, grounding, knowledge, llm, replay, review, skills, storage
+from . import chat_help, elo, evidence, grounding, knowledge, llm, replay, review, skills, storage
 
 
 # ---------- session flow ----------
@@ -334,7 +334,7 @@ def _teacher_system_prompt(student: str) -> str:
     )
 
 
-def _retrieval_query(student: str, message: str) -> str:
+def _retrieval_query(student: str, message: str, history=None) -> str:
     """Follow-up questions ('那它为什么会变小？') carry no searchable terms.
 
     When the message is short or referential, prepend the previous user
@@ -344,7 +344,8 @@ def _retrieval_query(student: str, message: str) -> str:
     referential = any(w in message for w in ("它", "这", "那", "呢", "为什么会"))
     if len(message) > 14 and not referential:
         return message
-    history = storage.recent_chat(student, limit=10)
+    if history is None:
+        history = chat_help.course_history(storage.recent_chat(student, limit=30))
     prev_user = [m["content"] for m in history if m["role"] == "user"]
     if len(prev_user) >= 2:  # last entry is the current message itself
         return prev_user[-2] + " " + message
@@ -352,7 +353,8 @@ def _retrieval_query(student: str, message: str) -> str:
 
 
 def teacher_chat(student: str, message: str, node_id=None) -> dict:
-    node_id = node_id or replay.infer(message)
+    help_item = chat_help.match(message)
+    node_id = None if help_item else (node_id or replay.infer(message))
     if node_id:
         replay.capture(student, node_id, "question", message, source="chat")
     # A second tab may open chat mid-assessment. Assistance in that window
@@ -364,9 +366,13 @@ def teacher_chat(student: str, message: str, node_id=None) -> dict:
             storage.record_event(row["id"], "chat_during_test", {})
             db.execute("UPDATE sessions SET hints_used=hints_used+1 WHERE id=?", (row["id"],))
         storage.add_chat_message(student, "user", message)
-    history = storage.recent_chat(student, limit=10)
+        if help_item:
+            storage.add_chat_message(student, "assistant", help_item["reply"])
+            return {"mode": "help", "reply": help_item["reply"], "link": help_item.get("link"),
+                    "saved_node": None, "test_assisted": bool(active), "sources": []}
+    history = chat_help.course_history(storage.recent_chat(student, limit=30))[-10:]
     reply = grounding.answer(student, message, _teacher_system_prompt(student), history,
-                             _retrieval_query(student, message))
+                             _retrieval_query(student, message, history))
     storage.add_chat_message(student, "assistant", reply["reply"])
     return {**reply, "saved_node": node_id, "test_assisted": bool(active)}
 

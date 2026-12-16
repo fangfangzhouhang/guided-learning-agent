@@ -72,6 +72,7 @@ def status():
         "teacher_model": deepseek.MODEL if llm.private_teacher or llm.visitor_teacher else (llm.MODEL if llm.enabled() else None),
         "teacher_verified": llm.private_teacher is not None,
         "index_present": rag.available(),
+        "chat_help": True,
         "llm_enabled": llm.enabled(),
         "llm_model": llm.MODEL if llm.enabled() else None,
         "env_file_present": llm.ENV_PATH.exists(),

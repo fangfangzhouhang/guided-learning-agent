@@ -1,7 +1,7 @@
 """Evidence-gated teacher replies."""
 import re
 
-from . import knowledge, llm, rag
+from . import chat_timing, knowledge, llm, rag
 
 
 def answer(student, message, system, history, query):
@@ -16,7 +16,8 @@ def answer(student, message, system, history, query):
     try:
         if not rag.available():
             return refusal("no_index")
-        hits = rag.retrieve(query)
+        with chat_timing.measure("retrieval"):
+            hits = rag.retrieve(query)
         test_ids = {q["id"] for c in knowledge.list_concepts()
                     for q in knowledge.get_concept(c["id"])["questions"]["test"]}
         sources = [s for s in hits if float(s["score"]) >= rag.MIN_SCORE

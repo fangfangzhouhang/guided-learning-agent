@@ -77,6 +77,15 @@
 - `tests/test_guest_memory.py` 在独立进程验证同域重启保留、换域拒绝、身份撤销、三浏览器并发隔离。模拟访客提问一次后重启仍剩 19。默认临时，新建长期档案需本人确认，原临时数据不会转入。凭据固定 180 天，到期或退出后不可凭姓名恢复。服务端历史数据仍保留，暂未提供跨设备恢复或自动销毁。
 - 经确认，本机备份个人库后正常关闭两个旧窗口，保留分享隧道与额度账本。双端窗口只在进程内接入密钥，没有自动付费试问。只读访问确认 8016 返回 personal、18631 和原公网 HTTPS 返回 guest，模型均为 deepseek-flash。新匿名浏览器默认无已存偏好，面板六项可读，脚本与工作区一致，核验时访客仍余 20 次。配置与界面验收不代表真实回答质量。单独运行方式、数据保留范围和故障定位见 [docs/teacher.md](docs/teacher.md)。
 
+## 13　统一分享入口，修正能力询问与响应延迟
+
+本步从 99daff5 继续。把「你除了会现电还会什么」送入旧版，使用本机真实索引、临时学生和替代教师，冷启动 28.275 秒、再次 9.611 秒，两次都未命中证据，教师调用数为零。原界面等待文字靠关键词猜测，不能证明模型在生成。新版优先识别完整的能力询问，示例原句两次本地处理分别约 14.6、13.7 毫秒，均不检索且只调用一次模拟教师。含专业追问的混合句仍需过证据门槛。未进行真实付费试问，以上不代表外部生成或手机端到端耗时。
+
+- 入口统一。访客右上角打开个人中心，可查看档案类型、剩余次数、已掌握数和到期复习，进入记忆、画像、疑问与复习。画像页也可修改偏好。临时档案不会自动转长期，启用时另建空档案。普通离线分享也有这些入口，付费生成仍需本机明确启用。交接见 [操作手册](docs/teacher.md)。
+- 课程检索。双端及访客教师启动后在后台预载已安装模型。CPU 重排按长度分批，每批 4 条，恢复候选顺序后排序，保留原候选量和阈值。本机两次对照的前五来源顺序不变，NPN 样例 9.064 → 7.504 秒，Re 样例 35.944 → 26.493 秒。样本有限，专业题仍可能等待数十秒。用响应头 Server-Timing 区分 retrieval、deepseek 和 total。
+- 验收。隔离工作库、禁用真实模型密钥，`python -m pytest -q` 127 项通过，有一条 Starlette 测试客户端弃用提醒。未改旧测试。运行 `python evals/run_evals.py --json .venv/step13.json`，教学 8/8、离线判分 17/30，与第 0 步 JSON 逐案一致。用实际索引遍历 evals/rag_cases.json，要求目标概念进入前三或按预期拒答，11/11。付费判分跳过。
+- 浏览器验收。首次请求拦截方案在导航超时后改用本机回环服务。`python -m tools.smoke_guest_center --channel chrome --out .venv/screens` 在 390 深色、1200 和 320 浅色通过，核对每个新浏览器的空偏好、显式开启、保存称呼与图解优先、刷新续用、三个跳转，以及截图问句只消耗一笔模拟额度。公网只做 GET，原域名已返回新版页面、匹配的两份脚本、空白六项偏好，启用后读到剩余 19 次。未做真人手机验收。
+
 ## 复跑
 
 推荐在干净检出和独立环境执行，不使用工作数据库。下面是一套足够跑离线测试和演示的最小依赖。真实模型另按 requirements.txt 和 docs/rag.md 安装。Windows 激活虚拟环境可用 .venv\Scripts\Activate.ps1。
@@ -108,6 +117,7 @@ python -m uvicorn app.main:app
 |第 10 步普通课堂问候不扣费，混合问题查课文|app/chat_help.py、app/tutor.py、static/chat-help.json、static/app.js|tests/test_chat_help.py 验证配额、上下文、独测保护与混合问题。tools/smoke_browser.py 覆盖新旧服务上的快捷回复和入口|
 |专用助手自然交流、按需记忆与遗忘|app/assistant.py、memory.py、static/memory.js|tests/test_assistant.py、tools/smoke_assistant.py 核对传给模拟模型的偏好、疑问、错误归属、测验保护和撤销|
 |访客自愿持久化与旧限额|tools/share_demo.py、assistant_pair.py、app/storage.py|tests/test_guest_memory.py、test_assistant_pair.py 核对多浏览器、多进程、临时与持久库分开及暂停|
+|问句分流与访客个人中心|app/assistant.py、app/chat_timing.py、tools/share_demo.py、static/memory.js|tests/test_guest_routing.py 与 tools/smoke_guest_center.py 核对自然对话、课程取证、耗时、档案和额度|
 
 ## 限制与后续
 
@@ -127,23 +137,24 @@ e86f32d419b3c5bd545b0773686a2d04b7f556e977aecb437b342abd9b2f7e58  .env.example
 6445a43ccf9ddee18e7dfd2374245d3262864fc1bb7df226797afd5d65410eff  .github/workflows/ci.yml
 ed281b0955d812db139cc0e746eac795b279a70c85a07b7d7156fa93f29e0306  .gitignore
 57df3efc323681f4246803c6368092ac1ed00db72e2577da36d55dbf81b05829  CONTRIBUTING.md
-677d36d898914276cde0eac06febf0185d0f0ca951f24a27f53b91ffd4a51c0a  DELIVERY.md
+18af3ae3c876a9c62e3c7be9a09c9f9d7d0de1172919c9bd0cc068c1a9bc194d  DELIVERY.md
 d8bbcb34c065652135ef6855da4b498d4d7e3d537b139fb468459b795bf491ec  Dockerfile
 18b30e4aa80beefe5d479991b2a00f22c6a4b6664efd3e9fcdf875941dada94f  LICENSE
 eb2d8442251ce29886545004ce320b292493f65595f98e65476a6a5f84e4af52  README.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  app/__init__.py
-34547b11e61a397d504c561d4e0e5695338b3188e62a1327374b0daec065300d  app/assistant.py
+7b039b10dc136c171b05f8f86fa0b6ca4971537ededc4d10a06c16cfa2183cb9  app/assistant.py
 9252e0230d6a45c97abe8f745ade8aa4f627d2d89874703855c845e0a6235858  app/chat_help.py
-b3585e6dd260dd1bb4379150d3f42198201dd58d477a69eb4717bd2a0e5743be  app/deepseek.py
+6dddd6d5ff25f25eb483711affe8d7b031554460c11ff6ba31d50178581dc548  app/chat_timing.py
+5df27cc275e9376ef00c1704a91fc72cbb7bfb9a30c054c66aebc1a5fedbf49d  app/deepseek.py
 f2e62646af9142b77dad3ef6110f2e3855778d5aff0b79dd383250fdb8bd0ba3  app/elo.py
 8a4d73eb78a3afdcd4e4caca9c3e8c7d0a4a393eb5b7284a2566e188f09c0644  app/evidence.py
-48eb29a5bdef437b58df6d5a7d189be9e413b070b22196a2767e24719210c38f  app/grounding.py
+31a75854bfc871e04415fa57f7ddb3391129fc5209b6ec8369023f17bbdf84d9  app/grounding.py
 8daa53df345d0d4d6c53236e7a47b8f7a3f20a4b05220a18057823e18900bc5c  app/knowledge.py
 58cec3b9dd1fe6e82018eb23aa8f844fe316a630ba740d7af433f06c5481ace8  app/llm.py
-d39c0b3cc743fbc747053dcf05bfaf1d00aaf8e954878767141248b04b0078c2  app/main.py
+386da6348525e293934ac286c6548650d01ec384b332fc3df263405c9d17c6c8  app/main.py
 07b8e747902cd87fd811e3e96810f133a1f407b482fdd88a584bda3a059132ea  app/memory.py
 a9443d38724210f759539730cfaac12fc17c7941363549b4f64b44e4883ab068  app/presentation.py
-6f6122000397fa7edfacce05a0739dc1497e3e3c1efa6a3ab7c30f38443d56f9  app/rag.py
+967087acd227b71790a315ca31ffed4390c314e99066536ebf0a0dc26ce8fae0  app/rag.py
 c8d59d884ddd9f3f378ed255f560c1587591abae6475b3e5de5f902fb6f18d65  app/replay.py
 9c5f012c071b329641993e672af72ca0c69817e6c5cdf4792623e92f99635fb4  app/review.py
 b0d73add1c9bc2246f773f35bb9f5bec0120dc0ed7c70fafacb25fa490ee5a11  app/skills.py
@@ -151,12 +162,12 @@ cddc9e0d9f65e92699e474f8b9a9e48b95d7c79a7f45fd95fc806033a8073c62  app/storage.py
 350c8f8d68b26833f934ba9b73242bf32baa7e3495b24f3766c821951ad60a16  app/tutor.py
 be49199d9b763c681f58d380468027a5f48cd48a6eeca5d2dfa472584a5d60d0  app/visitor_teacher.py
 23f6bfbff970123b845daaf69b1b5525ff661e5d0b389ba0e05126103d968f43  content/bjt.json
-eacda5635b8bc920419a2078ed75d49e630bfedc6f1bdee80e82afefefbbe81b  contracts/api.md
+a64663ec9a7d6efa2f4518694e20079a0e4a16ace5fd71d70186ee811764ccc0  contracts/api.md
 1ec55e3b13b7cf9bf16319213dd1516bb4d762d35abd63e445e5a0983a9dd8cd  docs/bjt-materials.md
 74c0385ea1e0c81f660af11522751e45e7f1cff71b11995022de43322c66af66  docs/design-personal-assistant.md
 824575a44e42823b7cd19b3e281a664704de5efd617f4ff5072b0dd13129a907  docs/design-subknowledge.md
 faa07ff92ea1587a17cc40de49892cceb8cfa14551647e9156ff257e70495887  docs/evals.md
-42b375fffc619d4273dff6c34e4542921411fe9b48dd40cf4b7de9880589a3ce  docs/handoff.md
+be04280273bfbb031314f2d4d872610c3d0aea41ae746b0ecc021e677c7eba94  docs/handoff.md
 4fe2ded3e988953b563d7c146d0cec398b40153ddcdc754fda156abb6f3fd5fd  docs/implementation-plan.md
 98b07838182a3309902c94f557cfaa12fca1179b5ba8096aa079315675abc8bf  docs/learning-path.md
 fba86b52435b9c5e7c667b8855af53ceac74726d90088a0955391f8a0cf20927  docs/rag.md
@@ -177,7 +188,7 @@ a0c12cdcd31a7c4e612ed05ccfe82e50f8f6f114a88717e14687774fefd10e7a  docs/screens/s
 407963c6c011c4b324cbda1364c51441e576af4835bae90255dc2880dfd8e0a7  docs/screens/sample-dark-390.png
 8587c46b666e67beaa057f3455a049eef3cdefdc2acc4a7a7825e03df0d0ee37  docs/screens/study-dark-390.png
 b2ca0538014112e7d16f82d1d63166c083fe35ccbe26166b1cfb14323b750518  docs/screens/warehouse-dark-390.png
-7f305ef77f6892129bd9ae8ec01fa91c814f564311b3c5ebfab580aba47f6e4b  docs/teacher.md
+24fb35ede961b919e771d0957e5750e8819dbf42005ff0eb187f6c3c6dc90302  docs/teacher.md
 55389ddf569a020e76cbb88a9d3b03d5f8c1ad54e5bed756f3dc9a8b9316b03f  docs/ui-review.md
 81889238dc3fd329f7f1a9f768ff395017d76d8da493c7d327aff212abdc7fa3  evals/baseline-f9c2707-offline.json
 253fb0100824658a75edc82d5c57faa42368581857ada5d0795faeb6b1ade4c6  evals/golden_explanations.json
@@ -188,15 +199,15 @@ c6493e5acdc1b4b86fdd240439e49ac4bf7021434c0e10dddc253f8fe899d934  evals/teaching
 2ee370f627f7bd094dad5b2009b392921c1cdf5f24c973c6c4e7158214cddc8b  requirements.txt
 5e0da210fb04058a8c0087985d2d456b931c2579811a49655721d3cf0c36b6d6  static/WebSong-OFL.txt
 8a0729cd03aa63cbdc1ccfc8a8ca473adf6fb4e289c735693fc779fdc71388ff  static/WebSong.woff2
-fec7893c18bb65e86697c3fd6d2d22e98647ae279cdcbab086f692910bf4cdbd  static/app.js
-013848c3bdf16b63ceb899af9c15a9421efea96cbcc7da2bdc9d6d510091315d  static/chat-help.json
+c888d03c6b86eaa2205872f863a92543de6692e935e78cf44c4d3c43bffe794b  static/app.js
+1a2e3f4cb4a1d5bdcd4217aeafd20a5eb496977044769bd61847704946ac36dc  static/chat-help.json
 cc06ed6151c65b33f78725af80bf4a58cb77e92eb5d4d47e6371368075712a5f  static/example.js
 9f6dd8fec4a9c66ff8ea316f1398c2de3ceb34b42f7843507d48b88d72ccbdb0  static/framework.js
-5b7f458b7e63fff0cc4b0941d5a6523cc0b1454d03211ddb3aced36153dcf503  static/icons.js
-d7fc13c3c34a7533c61ec429fa691c1e5fc3a7cd4647f219ac94331882197701  static/index.html
-dd016b048736e466f586ba10d49c8202eda1d118224ff29f657c5d58354a06ad  static/memory.js
+f1790adfb087c2e652999b3f13cecae5bb38a782d6b3eae93d7c90830029d92e  static/icons.js
+465713d08e87453122b81ee8badbc9cdd3ff3d19f38babf650730b4e41b0363b  static/index.html
+b5169152cae7442c465d1ab5af31f452edada96442f4046ce3333c6d8e0b5d82  static/memory.js
 26c0d71ec4706d3eb91993de06fc48e701e8e2e73bbc412aab77fd4a0f158c13  static/replay.js
-576756dee029a1c658dc070496959cf332015d236f68e50f505e337723c78cca  static/style.css
+8de055899f93460c40b8cc178879e8572f19e1d2e65bc4232a279c055f462bae  static/style.css
 5711dc3eb286c595919f3aa68cce733cd6485edf4756227e25e123c5d253a982  static/theme.css
 4ea9375569fe6220a7a7ecbac834ef29b8babc473e12d75ca8870450161d6e8f  static/theme.js
 9b9b7f131ce318df57ff8ef8615f70c6f31062195d09dbb616af6203b0503f14  tests/test_assistant.py
@@ -210,6 +221,7 @@ ab408e6986cad70a1b86bc3bb4c02c9fef592dbb7b69ab11a4953a48033c365d  tests/test_eva
 c06d4dbf8f6d8f6deb4b7e505aa9e761853754afd11b1a584184fb263d7411fa  tests/test_framework.py
 2d0f25241ea9f64f2a254df204eccd031c92036fd07662b9fc413ee7668af535  tests/test_grounding.py
 84a05ff988c1c8b5a41ee85d90190c89179e745803cdd38318da3a0a965dfe63  tests/test_guest_memory.py
+ab72806664073591805af49de640b497ef5ae35c21fad8e63113856feb84dc6e  tests/test_guest_routing.py
 8682afd43ef6cb713ef7a10d971280989aa375eecec3dbb15a9271c72ba8dc79  tests/test_llm_judge.py
 c7b42f3c23108a2fef3b47595e85cde0df03ad44d937f8c1da01fd5ce8cefbe7  tests/test_nodes.py
 bdaca1142805113413d1f0809deef5d5812eaf3b3b09b012e904a444eb2d75cd  tests/test_presentation.py
@@ -218,14 +230,15 @@ c0d3cae89212dcb733ed342d7981aac2a140a5af3c56b2c2ab7b64f39f4a26b3  tests/test_rep
 82e112d8b4cfc1f2fd74c722a7b9762b40a6dc68dafbfed24e60357fcde65608  tests/test_review.py
 0b5f29bebe352e55e8146345e8f88cc0d782f837e4889132ef2fa3a093635921  tests/test_share_demo.py
 cb0d6df570e917b2e0ac47f1a3ba014a81664b0b70fec962d1111974af365f9c  tests/test_tutor.py
-369008ef5bb4d4dc6d70ea99edc0d80d5282ff3f02b0affd1e8d7c722e4cf9bd  tools/assistant_pair.py
+688cc7f811e66d2dcf53fb471c2c66e3eecf79ed5dd8d7cef404d665c61670c8  tools/assistant_pair.py
 b2ee2909834bf23ad3c0f6ee6915583616c31a8ec5a06fe960b5a2dac12e9638  tools/build_rag.py
 92fd167cef2ca1b019f87db07010d8153c37fd07d038da28067dc94d8d3aa775  tools/check_delivery.py
 639bb382f3927ed833a05717f95843fa7ec67bf08d1ae9f4cdefd51554335482  tools/check_teacher.py
 4bec2f3b7f902b3557d0386c94e7e76eb118e319f4c350b0967bd8328756c4b7  tools/draft_items.py
-6ee5a493240746b470ca75d8b2903525b52bcc6a79fa961ac63da18b12ed2074  tools/guest_teacher.py
+40ae5b0f914993efeb5f618b8c74cd5bf911b47ce0ed2222c05217fba3ba15bf  tools/guest_teacher.py
 7f09cf3f42c0025e30708f9c391ac862b94a64f426b09189207110d0e792e7b4  tools/private_teacher.py
-5c3c96930bd4fdf141e5e66d13f1620ad0bc2e622ce30807b2498c4dd375987e  tools/share_demo.py
+af7840c8fecf59767d95d89c5da997aff9ed89be878af957e542d44e2b4bf014  tools/share_demo.py
 1a7f3bc6a1157ecd3d9c8fc9070515e4c27cfc6c5624c8f6328f2e6299811e84  tools/smoke_assistant.py
 082b794338c150ee56e2b8c67ee1eb4ee3c68c2409f2f57a7b1cfecb4edd7b06  tools/smoke_browser.py
+d94f3088d4e60cd50d6220581844585b6f98311d311a2f5d7051b47df5a20eed  tools/smoke_guest_center.py
 ```

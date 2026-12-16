@@ -19,7 +19,7 @@ def run(hostname, directory):
     os.environ["OMP_NUM_THREADS"] = "4"
     root_dir = Path(__file__).resolve().parents[1]
     app = build_demo(directory, memory_root=root_dir / ".visitor-memory", hostname=hostname)
-    from app import llm
+    from app import llm, rag
     from app.visitor_teacher import VisitorTeacher, MAX_CALLS, MAX_OUTPUT
 
     sock = socket.socket()
@@ -27,6 +27,7 @@ def run(hostname, directory):
     server = uvicorn.Server(uvicorn.Config(app, access_log=False, log_config=None,
                                            limit_concurrency=32, proxy_headers=False))
     threading.Thread(target=server.run, kwargs={"sockets": [sock]}, daemon=True).start()
+    rag.prepare_local_models()
     quota = root_dir / "visitor-quota.sqlite3"
     root = tk.Tk()
     root.title("电子伴学 · 公网访客额度")

@@ -54,3 +54,9 @@ POST /api/chat 可能附带 reason，取值为 no_index、retrieval_error、no_e
 - `GET /api/memory/{student}` 读取 enabled、doubt_count 与 fields。字段含 key、label、options、value、source、updated_at。空 options 的昵称限定 2 至 12 个中英文字符或数字。其余值必须来自 options。时间为 Unix 秒。
 - `POST /api/memory` 收 JSON，传 student 与 op。set 另传 key、value，forget 另传 key。clear 清空偏好。pause 和 resume 控制偏好和近期上下文，new 切换对话。返回更新后的偏好视图。这些操作不请求模型、不清除测验记录。
 - 仅支持长期记忆的访客服务开放 `POST /api/guest-memory`。传当前 student 和布尔 enabled，返回 ok 和 durable。切换后重新加载首页获取新身份，旧页面不能操作新档案。明确启用后新建独立空档案，退出只撤销访问。接口拒绝跨身份访问，不能以知道某个 student 的方式恢复。
+
+### 问答耗时与访客入口
+
+`POST /api/chat` 正常返回的 `Server-Timing` 头用毫秒记录 total，按实际路径附加 retrieval（课程检索）、deepseek（外部生成请求）。不传问题原文或学生标识。生成请求耗时不能证明模型成功返回。纯能力范围问句进入自然对话，夹带专业追问时仍须核验课程依据。
+
+三个分享入口的 assistant 均为 guest。个人中心复用 status、memory、framework、reviews 的只读接口。开启长期档案仍须显式确认并调用原有 guest-memory 接口。普通离线启动不会自动启用付费模型。

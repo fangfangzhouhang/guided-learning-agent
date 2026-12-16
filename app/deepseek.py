@@ -1,10 +1,13 @@
 """Process-local DeepSeek teacher. No dotenv, credential persistence or automatic retries."""
 import httpx
 
+from . import chat_timing
+
 MODEL = "deepseek-flash"
 ENDPOINT = "https://api.deepseek.com/chat/completions"
 
 
+@chat_timing.measure("deepseek")
 def complete(key, messages, *, limit=600):
     try:
         response = httpx.post(

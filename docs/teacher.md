@@ -33,7 +33,13 @@
 - 访客每条问题限 800 字符。发送时最多带最近五条对话，每条截取前 800 字符，此外还包含教师指引、课程依据和画像摘要。链接可被转发，额度可能被同一个人用完。该上限控制调用次数，无法保证固定金额。
 - 两个桌面入口均不向开放题自动判分、教师反馈润色或后台评测传递付费凭据。这样避免把一次访客提问扩展为多次付费判分。教师提示无权改变选题、掌握或复现规则。
 
+### 在手机上找到自己的档案
+
+点击页面右上角「个人中心」，可查看称呼、常用偏好、掌握进度、疑问仓和到期复习。希望下次还能继续时，先点「开启长期记忆」再填写偏好。切换会新建空白档案。相同域名、同一浏览器且保留有效 Cookie 才能接续，微信和系统浏览器可能分属两个档案。只想调整偏好也可从「画像」或「问老师」进入。查看和修改设置不调用模型。
+
 ## 故障定位
+
+在浏览器网络面板中查看已完成的 `POST /api/chat` 响应头 `Server-Timing`。例如询问「你除了会现电还会什么」，启用模型且有余量时应看到 deepseek，不应有 retrieval。含知识追问则仍要检索。retrieval 很慢表示本机取证耗时，deepseek 很慢表示等待外部生成。total 只计后端处理，不包括手机到隧道的全部往返。访客模型启动时会在后台预加载已安装的本地模型，不会发起计费探测。
 
 |看到的情况|检查方式|
 |---|---|
@@ -43,4 +49,4 @@
 |访客无回复|先看页面剩余次数。显示「已配置」只说明已在本机启用，不能证明外部接口接受了本次请求。|
 |状态接口仍显示 llm_enabled 为 false|该字段表示原通用模型通道。双端入口不自动验证，teacher_verified 为 false 属正常。教师专用通道用 teacher_model、teacher_verified、index_present、guest_remaining 判断。|
 
-手动回归可运行 `python -m pytest -q tests/test_assistant.py tests/test_assistant_pair.py tests/test_guest_memory.py tests/test_deepseek.py tests/test_share_demo.py tests/test_grounding.py tests/test_rag.py`。所有付费端在测试中由模拟对象替代。
+手动回归可运行 `python -m pytest -q tests/test_assistant.py tests/test_assistant_pair.py tests/test_guest_memory.py tests/test_deepseek.py tests/test_share_demo.py tests/test_grounding.py tests/test_rag.py tests/test_guest_routing.py`。所有付费端在测试中由模拟对象替代。

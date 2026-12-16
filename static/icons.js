@@ -7,6 +7,7 @@ const lines = {
   memory: "M6 3h13v18H6a3 3 0 0 1-3-3V6a3 3 0 0 1 3-3Zm-3 15a3 3 0 0 1 3-3h13M9 3v7l2.5-2L14 10V3",
   close: "M6 6l12 12M18 6 6 18",
   review: "M3 5v5h5M3.5 10a9 9 0 1 1 1.2 7M12 7v5l3 2",
+  person: "M16 8a4 4 0 1 1-8 0 4 4 0 1 1 8 0ZM4 21v-2a5 5 0 0 1 5-5h6a5 5 0 0 1 5 5v2",
   profile: "M3 20h18M5 16v-5m7 5V4m7 12V8",
   next: "m9 5 7 7-7 7", down:"m5 9 7 7 7-7", back:"m14 5-7 7 7 7",
   arrow: "M4 12h16m-6-6 6 6-6 6", plus:"M12 5v14M5 12h14",

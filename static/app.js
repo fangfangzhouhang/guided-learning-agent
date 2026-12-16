@@ -439,7 +439,7 @@ async function sendChat() {
   $("#chatsend").disabled = true;
   window.assistantPanel?.chatting(true);
   const target = $("#chatTarget").value || null;
-  let pending;
+  let pending, waiter;
   try {
     const help = assistantRole ? null : chatHelp(await helpTopics, text);
     if (who !== student() || !mine.isConnected) return;
@@ -449,10 +449,14 @@ async function sendChat() {
       showTeacherReply({...help, mode: "help"}, text);
       return;
     }
-    if (!help) pending = addMsg("ai waiting", assistantRole
-      ? (target || /三极管|工作区|放大电路|偏置|静态工作点|增益|正偏|反偏|波形|失真|[rR]be/.test(text)
-        ? "正在核对课程资料…" : "正在想怎么回应你…")
-      : "正在查课程资料，首次加载模型可能需要一些时间…");
+    if (!help) {
+      pending = addMsg("ai waiting", assistantRole ? "正在准备回复…" : "正在查课程资料…");
+      const started = performance.now();
+      waiter = setInterval(() => {
+        const elapsed = Math.floor((performance.now() - started) / 1000);
+        if (pending.isConnected && elapsed >= 5) pending.textContent = "已等待 " + elapsed + " 秒，暂时不用重复发送。";
+      }, 1000);
+    }
     const d = await post("/api/chat", {student: who, message: text, node_id: help ? null : target});
     if (who !== student() || !mine.isConnected) return;
     pending?.remove();
@@ -469,6 +473,7 @@ async function sendChat() {
       if (!inp.value) inp.value = text;
     }
   } finally {
+    clearInterval(waiter);
     if (version === chatVersion && who === student()) {
       $("#chatsend").disabled = false;
       window.assistantPanel?.chatting(false);

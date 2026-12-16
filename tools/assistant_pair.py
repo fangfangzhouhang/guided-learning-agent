@@ -44,6 +44,9 @@ def _serve(channel, role, host, root, port, scratch=False):
             time.sleep(.05)
         if not server.started:
             raise RuntimeError("Local server startup failed")
+        if role == "guest" and not scratch:
+            from app import rag
+            rag.prepare_local_models()
         channel.send(("ready", sock.getsockname()[1]))
         try:
             while thread.is_alive():

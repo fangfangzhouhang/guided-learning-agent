@@ -306,3 +306,38 @@ body:has(#memoryDialog[open]) {overflow:hidden}
   .memoryField input:not([type=radio],[type=range]),.memoryField select {font-size:16px}
   #view-chat .sectionTitle{gap:5px}
 }
+
+/* Guest controls stay in reach from every learning screen. */
+#guestCenter,#profileMemory {display:inline-flex;align-items:center;gap:6px;white-space:nowrap;
+  font-size:15px;color:var(--brand-dark);min-height:44px}
+#guestCenter .icon,#profileMemory .icon {width:18px;height:18px}
+#centerDialog {width:min(420px,calc(100% - 26px));max-width:none;max-height:90dvh;overflow:auto;
+  overscroll-behavior:contain;background:var(--card);color:var(--ink);font:inherit;
+  border:1px solid var(--edge);border-radius:24px;padding:0 24px 16px;box-shadow:var(--shadow)}
+#centerDialog::backdrop {background:#0006}
+body:has(#centerDialog[open]) {overflow:hidden}
+#closeCenter {display:grid;place-items:center;width:44px;height:44px;margin-right:-9px;border-radius:50%}
+.centerIdentity,#centerFoot,.centerLinks>* {display:flex;align-items:center;gap:14px}
+.centerIdentity {background:var(--panel);border-radius:16px;padding:16px;margin:6px 0}
+#centerAvatar {flex:none;color:var(--on-brand);background:var(--brand);border-radius:50%;width:43px;height:43px;display:grid;place-items:center}
+#centerName {overflow-wrap:anywhere;font-size:18px}
+#centerDialog small {display:block;font-size:13px;line-height:1.6;margin-top:1px}
+.centerLinks>* {width:100%;padding:13px 5px;border-bottom:1px solid var(--line);color:var(--ink);text-align:left}
+.centerLinks>*:hover,#closeCenter:hover {background:var(--panel)}
+.centerLinks>*:first-child>span {font-weight:600}
+.centerLinks small {font-weight:400}
+.centerLinks>* > i:first-child {color:var(--brand)}
+.centerLinks>* > i:last-child {margin-left:auto;color:var(--muted)}
+.centerLinks>*:disabled {opacity:.6}
+#centerFoot {justify-content:space-between;padding-top:10px;min-height:49px;font-size:13px;color:var(--muted)}
+#centerPersist {min-height:44px;font-size:14px;color:var(--brand-dark);font-weight:600}
+@media(max-width:520px){
+  #centerDialog {margin:auto auto 0;width:100%;border-radius:22px 22px 0 0;padding:0 20px max(12px,env(safe-area-inset-bottom))}
+  .topbar-in:has(#guestCenter) {padding-inline:12px}
+  .utilities:has(#guestCenter) {gap:10px}
+  #guestCenter {gap:4px;font-size:14px}
+}
+@media(max-width:359px){
+  #guestCenter .icon {display:none}
+  .topbar-in:has(#guestCenter) .logo {font-size:15px;gap:6px}
+}

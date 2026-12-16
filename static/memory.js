@@ -7,12 +7,64 @@ window.assistantPanel = (() => {
   const newButton = find("#newConversation");
   const openButton = find("#openMemory");
   let guest = false, durable = false, generation = 0, busy = false;
+  const center = find("#centerDialog"), personal = find("#guestCenter");
+  const profileButton = find("#profileMemory");
+  let centerVersion = 0;
+
+  async function showCenter() {
+    const id = encodeURIComponent(student()), version = ++centerVersion;
+    center.showModal();
+    center.scrollTop = 0;
+    const current = () => center.open && version === centerVersion && id === encodeURIComponent(student());
+    const load = (path, render) => api("/api/" + path + "/" + id)
+      .then(data => { if (current()) render(data); }).catch(() => {
+        if (current()) find("#centerScope").textContent = "档案读取失败，请刷新页面";
+      });
+    loadStatus();
+    load("memory", data => {
+      const nick = data.fields.find(f => f.key === "nickname")?.value;
+      find("#centerName").textContent = nick || "访客";
+      if (nick) find("#centerAvatar").textContent = nick.slice(0, 1);
+      else find("#centerAvatar").innerHTML = icon("person");
+      const selected = data.fields.filter(f => f.key !== "nickname" && f.value);
+      find("#centerPrefs").textContent = !data.enabled ? "已暂停使用偏好" :
+        selected.map(f => f.value).slice(0, 2).join(" · ") || "设置称呼、讲解顺序和学习目标";
+      find("#centerDoubts").textContent = data.doubt_count ? "已记录 " + data.doubt_count + " 个子点" : "回看疑问与错题";
+    });
+    load("framework", data => {
+      const known = data.nodes.filter(n => n.status === "mastered").length;
+      find("#centerProgress").textContent = "已掌握 " + known + " / " + data.nodes.length + " 个子点";
+    });
+    load("reviews", data => {
+      find("#centerDue").textContent = data.due.length ? "有 " + data.due.length + " 站到期" : "暂无到期的整站复习";
+    });
+  }
+
+  if (personal && center) {
+    personal.onclick = showCenter;
+    find("#closeCenter").onclick = () => center.close();
+    center.querySelectorAll("a").forEach(link => link.onclick = () => center.close());
+    find("#centerMemory").onclick = () => { center.close(); open(); };
+    find("#centerPersist").onclick = async () => {
+      center.close();
+      await open();
+      if (dialog.open && guest && !durable && !busy) guestButton.click();
+    };
+  }
+  if (profileButton) profileButton.onclick = open;
 
   function configure(status) {
     guest = status.assistant === "guest";
     durable = Boolean(status.durable);
     const active = guest || status.assistant === "personal";
     find("#assistantTools").hidden = !active;
+    if (profileButton) profileButton.hidden = !active;
+    if (guest && center) {
+      find("#centerScope").textContent = durable ? "长期档案 · 仅此浏览器可续用" : "临时档案 · 服务重启后失效";
+      find("#centerPersist").hidden = durable;
+      find("#centerBudget").textContent = Number.isInteger(status.guest_remaining)
+        ? "共享剩余 " + status.guest_remaining + " 次" : "当前为离线辅导";
+    }
     find("#statusPill").hidden = active;
     find("#view-chat").classList.toggle("personalChat", active);
     if (!active) return;
@@ -212,6 +264,10 @@ window.assistantPanel = (() => {
   };
   function chatting(value) {
     openButton.disabled = newButton.disabled = busy || value;
+    if (profileButton) profileButton.disabled = busy || value;
+    if (center) {
+      find("#centerMemory").disabled = find("#centerPersist").disabled = busy || value;
+    }
   }
   return {configure, reset, open, chatting};
 })();

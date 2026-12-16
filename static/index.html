@@ -109,10 +109,28 @@
 
   <!-- 我的画像页 -->
   <section class="view" id="view-profile">
-    <h1>学习画像</h1>
+    <div class="sectionTitle"><h1>学习画像</h1><button type="button" id="profileMemory" hidden><i data-icon="memory"></i>记忆与偏好</button></div>
     <div id="profileBody"><p class="empty">正在读取…</p></div>
   </section>
 </main>
+
+<dialog id="centerDialog" aria-labelledby="centerHeading">
+  <div class="memoryHeader">
+    <h2 id="centerHeading">个人中心</h2>
+    <button type="button" id="closeCenter" aria-label="关闭个人中心" autofocus><i data-icon="close"></i></button>
+  </div>
+  <div class="centerIdentity">
+    <span id="centerAvatar"><i data-icon="person"></i></span>
+    <div><b id="centerName">访客</b><small id="centerScope">正在读取档案…</small></div>
+  </div>
+  <div class="centerLinks">
+    <button id="centerMemory" type="button" aria-haspopup="dialog"><i data-icon="memory"></i><span>记忆与偏好<small id="centerPrefs">称呼、讲解方式与长期记忆</small></span><i data-icon="next"></i></button>
+    <a href="#/profile"><i data-icon="profile"></i><span>学习画像<small id="centerProgress">掌握进度和常见误区</small></span><i data-icon="next"></i></a>
+    <a href="#/doubts"><i data-icon="doubts"></i><span>疑问仓<small id="centerDoubts">回看疑问与错题</small></span><i data-icon="next"></i></a>
+    <a href="#/review"><i data-icon="review"></i><span>复习安排<small id="centerDue">今天和接下来的复习</small></span><i data-icon="next"></i></a>
+  </div>
+  <div id="centerFoot"><span id="centerBudget"></span><button id="centerPersist" type="button" hidden>开启长期记忆</button></div>
+</dialog>
 
 <dialog id="memoryDialog" aria-labelledby="memoryHeading">
   <div class="memoryHeader">

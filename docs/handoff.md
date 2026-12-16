@@ -22,11 +22,12 @@
 - 访客默认临时身份。自愿开启后，`tools/share_demo.py` 将同一域名的长效 Cookie 映射到单独的 .visitor-memory/guests.sqlite3。凭据只保存摘要，180 天有效。切换时创建新档案，退出时撤销凭据，数据库记录保留。同一设备换域、换浏览器、清 Cookie 后无法续接。未做正式账号、跨设备或自动清理。
 - `python -m tools.smoke_assistant --channel chrome --out .venv/screens` 在本机临时库用模拟教师检查问候、记忆、新对话、修改和遗忘。另跑原浏览器脚本及一键验收。不要拿真实密钥、学生记录或额度文件跑自动化。
 
-## 临时访客体验
+## 对外分享
 
-仅需无模型、无长期档案的旧演示时，启动独立进程 `python -m tools.share_demo`，只将 127.0.0.1:18631 交给临时 HTTPS 隧道，例如 `cloudflared tunnel --url http://127.0.0.1:18631`。不要转发个人课堂的 8000 端口。访客身份依赖 HTTPS 会话 Cookie，按浏览器隔离，关闭在线模型，数据库位于独立临时目录。链接持有人均可进入，勿填个人信息。先停隧道再正常退出访客进程。异常终止可能留下临时数据库。重开会更换地址和访客身份。演示没有正式账号、持续存储和抗滥用保障。
-
-[新版桌面宋体](screens/guest-1200.png) · [新版手机宋体](screens/guest-390.png)。此前评审截图记录第 7 步版本。新字体是 [Noto Serif SC](https://github.com/google/fonts/tree/main/ofl/notoserifsc) 课程字符子集，使用 fontTools.subset 转为 WOFF2，许可在 static/WebSong-OFL.txt。未覆盖的输入由系统衬线字体回退。
+1. 只转发访客端口，运行 `cloudflared tunnel --url http://127.0.0.1:18631`，保留隧道窗口。不要公开 8000 或 8016。
+2. 只开访客版时运行 `python -m tools.guest_teacher <隧道主机名>`。本机窗口输入密钥，启用访客额度。需要同时开个人版时用上面的双端入口。只想离线演示时才选 `python -m tools.share_demo`。三个入口互斥，都提供个人中心和可选长期档案。
+3. 用新浏览器打开 HTTPS 链接，确认右上角「个人中心」、学习画像内「记忆与偏好」和共享额度。建议先开启长期档案再学习，临时进度不会迁移。访客无需输入密钥，不要提供个人信息。原域名重启保留额度和长期档案，更换临时隧道域名后无法接续旧身份。
+4. 运行 `python -m tools.smoke_guest_center --channel chrome --out .venv/screens`。该脚本用临时库、模拟模型和本机回环地址检查三个宽度，不访问真实分享链接。专业题在本机 CPU 上仍可能等候数十秒，按 [故障定位](teacher.md#故障定位) 检查耗时。
 
 ## Decisions made
 

@@ -34,13 +34,18 @@ def _topic(message):
 
 def classify(message, edits, recent):
     """Only non-instructional intents are allowed to skip course evidence."""
+    # Match complete questions about the assistant's scope before individual
+    # subject words such as 电路. A second, technical clause cannot match.
+    help_item = chat_help.match(message)
+    if help_item and help_item["id"] == "capabilities":
+        return "social"
     if _MISTAKE.search(message):
         return "mistake"
     if edits and not _TECHNICAL.search(message) and not _SUBJECT.search(message.replace("电路图", "")):
         return "memory"
     if _SUBJECT.search(message) or _TECHNICAL.search(message):
         return "course"
-    if chat_help.match(message):
+    if help_item:
         return "social"
     if _PLAN.search(message):
         return "plan"
@@ -150,11 +155,15 @@ def _personalize(snapshot, intent):
 
 
 def _dialogue(message, system, history, intent, facts, changes, prefs):
+    help_item = chat_help.match(message) or {}
+    if help_item.get("id") == "capabilities":
+        system += ("学生在问你能做什么，直接说明能力范围。当前有配套资料和练习的课程只有三极管放大电路。"
+                   "其他方面可举一两个具体的帮助，比如拆解学习任务、安排复习、记录偏好。"
+                   "不要虚构已接入其他教材，不要只追问想学什么。")
     try:
         answer = llm.teacher_chat(system, history)
     except Exception:
         answer = None
-    help_item = chat_help.match(message) or {}
     link = help_item.get("link")
     if answer and not re.search(r"\[\d+\]", answer):
         return {"mode": "dialogue", "reply": answer, "sources": [], "link": link}

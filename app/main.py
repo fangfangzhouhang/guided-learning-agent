@@ -6,14 +6,14 @@ from __future__ import annotations
 
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import FileResponse
 from fastapi.staticfiles import StaticFiles
 from pydantic import BaseModel, Field
 
 import time
 
-from . import assistant, memory, deepseek, knowledge, llm, presentation, rag, replay, review, skills, storage, tutor
+from . import assistant, chat_timing, memory, deepseek, knowledge, llm, presentation, rag, replay, review, skills, storage, tutor
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -151,10 +151,13 @@ def reviews(student: str):
 
 
 @app.post("/api/chat")
-def chat(payload: ChatIn):
+def chat(payload: ChatIn, response: Response):
     try:
         respond = assistant.chat if _assistant() else tutor.teacher_chat
-        return respond(payload.student.strip(), payload.message.strip(), payload.node_id)
+        with chat_timing.capture() as timings:
+            result = respond(payload.student.strip(), payload.message.strip(), payload.node_id)
+        response.headers["Server-Timing"] = ", ".join(f"{k};dur={v:.1f}" for k, v in timings.items())
+        return result
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 

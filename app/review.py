@@ -29,7 +29,7 @@ from . import storage
 try:
     from fsrs import Card, Rating, Scheduler
 
-    _scheduler = Scheduler()
+    _scheduler = Scheduler(enable_fuzzing=False)
     FSRS_AVAILABLE = True
 except Exception:  # pragma: no cover - exercised via monkeypatch in tests
     FSRS_AVAILABLE = False

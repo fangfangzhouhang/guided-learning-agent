@@ -1,3 +1,8 @@
+function esc(text) {
+  const el = document.createElement("span");
+  el.textContent = text ?? "";
+  return el.innerHTML;
+}
 /* Guided Learning Agent — multi-page UI (hash routing).
    Pages: #/course  #/study/<conceptId>  #/chat  #/profile
    API shapes follow app/tutor.py: sessions return {session, question, stage};
@@ -98,6 +103,7 @@ async function loadCourse() {
 async function startStudy(conceptId) {
   const c = concepts[conceptId];
   if (!c) { location.hash = "#/course"; return; }
+  $("#studyGoal").hidden = false;
   $("#studyTitle").textContent = c.title;
   $("#studyGoal").textContent = "要点：" + c.key_points.join("；");
   $("#qcard").innerHTML = "<p class=\"empty\">正在准备题目…</p>";
@@ -122,7 +128,10 @@ function showQuestion(q, stage) {
   curQ = q; curStage = stage || curStage; selOpt = null; conf = null;
   stageUI(curStage, false);
   if (!q) { showDone(null); return; }
-  let html = "<div class=\"prompt\">" + q.prompt + "</div>";
+  $("#studyGoal").hidden = curStage === "test";
+  let html = "<div class='prompt'>" + esc(q.context || "") + esc(q.prompt) + "</div>";
+  if (q.work) html += "<label>演算记录 · " + esc(q.work) +
+    "<input class='numin' id='work' type='number' step='any' required></label>";
   html += "<div class=\"conflabel\">答题前先估一下把握（会被记录，用来抓“自以为会”）：</div><div class=\"confseg\">" +
     [1, 2, 3, 4, 5].map(n => "<button data-c=\"" + n + "\" onclick=\"pickConf(" + n + ")\">" + n + "</button>").join("") + "</div>";
   if (q.type === "mcq") {
@@ -165,6 +174,11 @@ function submitText() {
   }
 }
 async function doSubmit(body) {
+  body.question_id = curQ.id;
+  if (curQ.work) {
+    if (!Number.isFinite($("#work").valueAsNumber)) return alert("请先填写演算记录");
+    body.work = $("#work").valueAsNumber;
+  }
   if (conf) body.confidence = conf;
   const btn = $("#submitBtn"); if (btn) btn.disabled = true;
   let d;
@@ -172,8 +186,9 @@ async function doSubmit(body) {
   catch (e) { if (btn) btn.disabled = false; return alert("提交失败，请重试"); }
   const fb = $("#fb");
   fb.className = "feedback " + (d.correct ? "ok" : "bad");
+  document.querySelectorAll("#qcard button").forEach(b => b.disabled = true);
   let html = "<div class=\"fb-title\">" + (d.correct ? "✅ 答对了" : "❌ 这次没对") + "</div>" + (d.feedback || "");
-  if (d.judge_feedback) html += "\n\n老师点评：" + d.judge_feedback;
+  if (d.judge_feedback) html += "\n\n老师点评：" + esc(d.judge_feedback);
   if (d.explanation) html += "\n\n解析：" + d.explanation;
   if (d.calibration) html += "\n\n" + d.calibration;
   if (d.demonstration) html += "\n\n示范讲解：" + d.demonstration;
@@ -183,10 +198,10 @@ async function doSubmit(body) {
     const nq = d.question, ns = d.next_stage || curStage;
     $("#nextBtn").onclick = () => showQuestion(nq, ns);
   } else if (d.mastery) {
-    showDone(d.mastery);
+    showDone(d.mastery, d);
   }
 }
-function showDone(mastery) {
+function showDone(mastery, result = {}) {
   stageUI("test", true);
   const labels = { mastered: "🏆 真正掌握了", passed_with_help: "🟡 帮助下通过", needs_review: "🔴 需要复习" };
   const notes = {
@@ -195,7 +210,8 @@ function showDone(mastery) {
     needs_review: "测验没有全对，卡点已经记进你的画像。先去「问老师」把卡点问透，再回来复测。"
   };
   $("#qcard").innerHTML = "<div class=\"done-panel\"><div class=\"big\">" + (labels[mastery] || "本轮完成") + "</div>" +
-    "<p>" + (notes[mastery] || "") + "</p>" +
+    "<p>" + esc(result.feedback || notes[mastery] || "") + "</p>" +
+    (result.solutions || []).map(x => "<p>" + esc(x) + "</p>").join("") +
     "<div class=\"row\" style=\"justify-content:center\"><button class=\"btn\" onclick=\"location.hash='#/course'\">返回课程</button>" +
     "<button class=\"btn ghost\" onclick=\"location.hash='#/chat'\">去问老师</button></div></div>";
 }

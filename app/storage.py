@@ -6,6 +6,9 @@ It never decides mastery by itself — that judgment belongs to tutor.py.
 """
 from __future__ import annotations
 
+from contextlib import contextmanager, nullcontext
+from contextvars import ContextVar
+
 import json
 import sqlite3
 import time
@@ -15,16 +18,45 @@ from pathlib import Path
 DB_PATH = Path(__file__).resolve().parent.parent / "data.db"
 
 
-def _conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
+_active = ContextVar("connection", default=None)
+
+
+def _conn():
+    if (db := _active.get()) is not None:
+        return nullcontext(db)
+    conn = sqlite3.connect(DB_PATH, timeout=15)
     conn.row_factory = sqlite3.Row
     return conn
+
+
+@contextmanager
+def transaction():
+    """Group related writes, including nested storage calls, under one lock."""
+    if _active.get() is not None:
+        yield _active.get()
+        return
+    with _conn() as db:
+        db.execute("BEGIN IMMEDIATE")
+        token = _active.set(db)
+        try:
+            yield db
+        finally:
+            _active.reset(token)
 
 
 def init_db() -> None:
     with _conn() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS item_exposure (
+                student TEXT, concept TEXT, qid TEXT, first_session TEXT, consumed INTEGER,
+                PRIMARY KEY(student,concept,qid)
+            );
+            CREATE TABLE IF NOT EXISTS node_state (
+                student TEXT, node TEXT, status TEXT, epoch INTEGER, evidence TEXT,
+                PRIMARY KEY(student,node)
+            );
             CREATE TABLE IF NOT EXISTS sessions (
                 id TEXT PRIMARY KEY,
                 student TEXT NOT NULL,
@@ -41,6 +73,7 @@ def init_db() -> None:
                 payload TEXT NOT NULL,
                 created_at REAL NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS by_session ON events(session_id,kind);
             CREATE TABLE IF NOT EXISTS mastery (
                 student TEXT NOT NULL,
                 concept_id TEXT NOT NULL,
@@ -79,6 +112,25 @@ def init_db() -> None:
             conn.execute("ALTER TABLE sessions ADD COLUMN q_index INTEGER NOT NULL DEFAULT 0")
         if "weak" not in cols:
             conn.execute("ALTER TABLE sessions ADD COLUMN weak INTEGER NOT NULL DEFAULT 0")
+
+
+    from . import evidence
+    with transaction() as db:
+        if db.execute("INSERT OR IGNORE INTO migrations VALUES ('nodes-v1')").rowcount:
+            evidence.backfill(db)
+
+
+def node_states(student):
+    with _conn() as db:
+        return {r["node"]: {"status": r["status"], "epoch": r["epoch"],
+                            "evidence": json.loads(r["evidence"])}
+                for r in db.execute("SELECT * FROM node_state WHERE student=?", (student,))}
+
+
+def put_node(student, key, status, epoch, evidence):
+    with _conn() as db:
+        db.execute("INSERT OR REPLACE INTO node_state VALUES(?,?,?,?,?)",
+                   (student, key, status, epoch, json.dumps(evidence, ensure_ascii=False)))
 
 
 def get_rating(kind: str, entity_id: str) -> tuple[float, int]:

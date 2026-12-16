@@ -13,7 +13,7 @@ from pydantic import BaseModel, Field
 
 import time
 
-from . import knowledge, llm, review, storage, tutor
+from . import knowledge, llm, presentation, review, storage, tutor
 
 STATIC_DIR = Path(__file__).resolve().parent.parent / "static"
 
@@ -28,11 +28,14 @@ print(f"[gla] teacher LLM: {'ON (' + llm.MODEL + ')' if llm.enabled() else 'OFFL
 class StartSession(BaseModel):
     student: str = Field(min_length=1, max_length=40)
     concept_id: str
+    focus: str | None = None
 
 
 class AnswerIn(BaseModel):
-    option_index: int | None = None
-    value: float | None = None
+    question_id: str | None = None
+    work: float | None = Field(default=None, strict=True, allow_inf_nan=False)
+    option_index: int | None = Field(default=None, strict=True)
+    value: float | None = Field(default=None, strict=True, allow_inf_nan=False)
     text: str | None = None
     confidence: int | None = Field(default=None, ge=1, le=5)
 
@@ -101,7 +104,7 @@ def chat_history(student: str):
 @app.post("/api/sessions")
 def start(payload: StartSession):
     try:
-        return tutor.start_session(payload.student.strip(), payload.concept_id)
+        return presentation.present(tutor.start_session(payload.student.strip(), payload.concept_id, payload.focus))
     except ValueError as exc:
         raise HTTPException(404, str(exc)) from exc
 
@@ -125,7 +128,8 @@ def hint(session_id: str):
 @app.post("/api/sessions/{session_id}/answer")
 def answer(session_id: str, payload: AnswerIn):
     try:
-        return tutor.answer(session_id, payload.model_dump())
+        body = presentation.restore(session_id, payload.model_dump())
+        return presentation.present(tutor.answer(session_id, body, displayed=payload.question_id))
     except ValueError as exc:
         raise HTTPException(400, str(exc)) from exc
 

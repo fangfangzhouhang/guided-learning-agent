@@ -7,25 +7,31 @@ Explainable state machine over question *pools* per stage:
 Question types: mcq (选项绑定误区编码) / numeric (数值容差判分) /
 explain (开放题: LLM 按要点判读, 离线时用关键词组规则兜底).
 
-Mastery is evidence-based: all test questions correct AND hints <= 1
+Mastery is evidence-based: all test questions correct AND fresh, unassisted test attempts
 AND no guided question failed twice. Anything less is recorded honestly
 as passed_with_help or needs_review — never from the student saying
 "I understand".
 """
 from __future__ import annotations
 
-from . import elo, knowledge, llm, rag, review, storage
+import math
 
-MAX_HINTS_FOR_MASTERY = 1
+from . import elo, evidence, grounding, knowledge, llm, review, skills, storage
 
 
 # ---------- session flow ----------
 
-def start_session(student: str, concept_id: str) -> dict:
+def start_session(student: str, concept_id: str, focus: str | None = None) -> dict:
     concept = knowledge.get_concept(concept_id)
     if not concept:
         raise ValueError(f"unknown concept: {concept_id}")
+    if not student.strip():
+        raise ValueError("请填写学生名")
+    if focus and (focus not in skills.NODES or skills.NODES[focus].concept != concept_id):
+        raise ValueError("unknown focus")
     session = storage.create_session(student, concept_id)
+    if focus:
+        storage.record_event(session["id"], "focus", {"node_id": focus})
     question = knowledge.get_question(concept_id, "diagnose", 0)
     return {
         "session": session,
@@ -33,7 +39,7 @@ def start_session(student: str, concept_id: str) -> dict:
             f"我们来学「{concept['title']}」。先不急着讲，我先问你一个问题，"
             "看看你现在的理解到哪一步了——答错完全没关系，这一步就是用来定位问题的。"
         ),
-        "question": knowledge.public_question(question),
+        "question": skills.public(question, concept_id),
         "stage": "diagnose",
     }
 
@@ -46,6 +52,11 @@ def _current_question(session: dict) -> dict:
 
 
 def request_hint(session_id: str) -> dict:
+    with storage.transaction():
+        return _request_hint(session_id)
+
+
+def _request_hint(session_id: str) -> dict:
     session = storage.get_session(session_id)
     if not session or session["status"] != "in_progress":
         raise ValueError("session not active")
@@ -53,9 +64,14 @@ def request_hint(session_id: str) -> dict:
         raise ValueError("独立测验阶段不能使用提示——这一步就是要验证你能不能独立完成")
     question = _current_question(session)
     hints_used = session["hints_used"]
-    storage.record_event(session_id, "hint_requested", {"stage": session["stage"], "count": hints_used + 1})
+    events = storage.list_events(session_id)
+    tried = any(e["kind"] == "answer" and e["payload"]["question_id"] == question["id"]
+                for e in events)
+    level = 1 + sum(e["kind"] == "hint_requested" and
+                    e["payload"].get("question_id") == question["id"] for e in events)
+    storage.record_event(session_id, "hint_requested", {"stage": session["stage"], "count": hints_used + 1, "question_id": question["id"]})
     storage.update_session(session_id, hints_used=hints_used + 1)
-    if hints_used % 2 == 0:
+    if level == 1 or not tried:
         return {"hint_level": 1, "hint": question["hint1"], "demonstration": None}
     return {"hint_level": 2, "hint": question.get("hint2", question["hint1"]),
             "demonstration": question.get("demonstration")}
@@ -74,8 +90,16 @@ def _judge(question: dict, payload: dict) -> tuple[bool, str | None, str]:
         value = payload.get("value")
         if value is None:
             raise ValueError("value required for numeric question")
+        if isinstance(value, bool) or not math.isfinite(float(value)):
+            raise ValueError("需要有限数值")
         ok = abs(float(value) - float(question["answer"])) <= float(question["tolerance"])
-        return ok, None if ok else question.get("wrong_misconception"), ""
+        # Only narrow, physically interpretable mistakes. Other values stay unclassified.
+        patterns = {"ce_g2": [(117.6, 1, "sign_meaning"), (-235.3, 2, "ro_confusion")],
+                    "am_g2": [(4.0, 0.01, "ro_myth")],
+                    "basics_g2": [(0.04, 0.001, "voltage_amplifier_myth")]}
+        hits = [code for target, tol, code in patterns.get(question["id"], [])
+                if abs(float(value) - target) <= tol]
+        return ok, hits[0] if not ok and len(hits) == 1 else None, ""
     # explain: LLM first, keyword-group rubric as offline fallback
     text = (payload.get("text") or "").strip()
     if not text:
@@ -92,138 +116,106 @@ def _judge(question: dict, payload: dict) -> tuple[bool, str | None, str]:
     return passed, None if passed else "explain_incomplete", extra
 
 
-def answer(session_id: str, payload: dict) -> dict:
+def answer(session_id: str, payload: dict, *, displayed=None) -> dict:
     session = storage.get_session(session_id)
     if not session or session["status"] != "in_progress":
         raise ValueError("session not active")
-    concept_id = session["concept_id"]
-    stage = session["stage"]
-    q_index = session["q_index"]
     question = _current_question(session)
-    confidence = payload.get("confidence")
+    if displayed and displayed != question["id"]:
+        raise ValueError("题目已更新")
+    # Never hold a SQLite write lock while waiting for the optional judge.
+    verdict = _judge(question, payload)
+    with storage.transaction():
+        if storage.get_session(session_id) != session:
+            raise ValueError("会话已更新，请刷新")
+        return _apply(session, question, payload, *verdict)
 
-    correct, misconception, extra = _judge(question, payload)
-    storage.record_event(
-        session_id, "answer",
-        {"stage": stage, "question_id": question["id"], "correct": correct,
-         "misconception": misconception, "confidence": confidence},
-    )
-    # Elo: only the first attempt at this question in this session counts
-    # as evidence (guided retries after a demonstration are practice).
-    prior_attempts = sum(
-        1 for e in storage.list_events(session_id)
-        if e["kind"] == "answer" and e["payload"].get("question_id") == question["id"]
-    )
-    elo_update = (elo.record_attempt(session["student"], concept_id, question["id"], correct)
-                  if prior_attempts == 1 else None)
-    concept = knowledge.get_concept(concept_id)
-    result: dict = {
-        "correct": correct,
-        "misconception": misconception,
-        "explanation": question["explanation"],
-        "calibration": _calibration(confidence, correct),
-    }
-    if elo_update:
-        result["elo"] = elo_update
+
+def _apply(session, question, payload, correct, misconception, extra):
+    sid, student, cid = session["id"], session["student"], session["concept_id"]
+    stage, qid = session["stage"], question["id"]
+    events = storage.list_events(sid)
+    prior = [e["payload"] for e in events if e["kind"] == "answer"]
+    attempts = sum(a["question_id"] == qid for a in prior)
+    test = stage == "test"
+    first = evidence.consume(session, qid) if test else attempts == 0
+    columns = ["quantity" if question.get("type") == "numeric" else "concept"] if test else []
+    if qid == "basics_t1" and payload.get("work") is not None:
+        # V_BC = V_B - V_C. Same item, same submission, no partial retry.
+        if math.isclose(payload["work"], 2.0 - 6.0, abs_tol=0.01):
+            columns.append("quantity")
+        else:
+            correct = False
+    key = skills.owner(cid, qid, misconception)
+    epoch = evidence.observe(student, key, correct)
+    confidence = payload.get("confidence")
+    record = {"stage": stage, "question_id": qid, "node_id": key, "correct": correct,
+              "misconception": misconception, "confidence": confidence, "epoch": epoch,
+              "first": first, "columns": columns, "hints": session["hints_used"]}
+    if qid == "basics_t1":
+        record["work"] = payload.get("work")
+    storage.record_event(sid, "answer", record)
+    result = {"correct": correct, "misconception": misconception,
+              "calibration": _calibration(confidence, correct), "node_id": key}
+    if not test:
+        result["explanation"] = question["explanation"]
+    if not attempts:
+        result["elo"] = elo.record_attempt(student, cid, qid, correct)
     if extra:
         result["judge_feedback"] = extra
-    if misconception and misconception in concept["misconceptions"]:
-        result["misconception_text"] = concept["misconceptions"][misconception]
-
-    pool_size = knowledge.stage_size(concept_id, stage)
-    has_next_in_stage = q_index + 1 < pool_size
-
-    if stage == "diagnose":
-        if correct:
-            draft = "诊断通过，说明你对这个知识点已经有基础了。进入引导练习，换几种问法继续。"
+    if misconception:
+        result["misconception_text"] = knowledge.get_concept(cid)["misconceptions"].get(
+            misconception, "需要再核对推导")
+    if test:
+        answers = [a for a in prior if a["stage"] == "test"] + [record]
+        idx = session["q_index"] + 1
+        if idx < knowledge.stage_size(cid, "test"):
+            _advance(session, result, "test", idx, "已记录，继续下一道独立测验。")
         else:
-            reason = result.get("misconception_text", "对这个概念还不熟悉")
-            draft = f"这道题答错了，而且错得很有信息量：你的思路里{reason}。先看一个完整的示范，想清楚每一步，再来做引导练习。"
+            status, proof, nodes = evidence.decide(session, answers)
+            storage.update_session(sid, status="completed")
+            storage.set_mastery(student, cid, status, proof)
+            review.record_result(student, cid, status, proof)
+            feedback = {"mastered": "本轮测验全部独立首答正确。",
+                        "passed_with_help": "本轮有提示、薄弱项或重复题。已作练习记录，需新题独立验证。",
+                        "needs_review": "独立测验未全对，请先回看薄弱子点。"}
+            result.update(action=status, mastery=status, nodes=nodes, feedback=feedback[status])
+            result["solutions"] = [q["explanation"] for q in knowledge.get_concept(cid)["questions"]["test"]]
+    elif stage == "guided" and not correct and not attempts:
+        result.update(action="retry_with_demo", next_stage="guided", question=skills.public(question, cid),
+                      demonstration=question.get("demonstration"),
+                      feedback="先看推导，再自己做一次。重试只用于练习。")
+    else:
+        if not correct and stage == "guided":
+            storage.update_session(sid, weak=1)
+        if not correct and stage == "diagnose":
             result["demonstration"] = question.get("demonstration")
-        result["action"] = "advance"
-        result["next_stage"] = "guided"
-        storage.update_session(session_id, stage="guided", q_index=0)
-        result["question"] = knowledge.public_question(knowledge.get_question(concept_id, "guided", 0))
-    elif stage == "guided":
-        if correct:
-            if has_next_in_stage:
-                draft = "这道对了，引导练习继续，下一题换个角度。"
-                result["action"] = "next_in_stage"
-                result["next_stage"] = "guided"
-                storage.update_session(session_id, q_index=q_index + 1)
-                result["question"] = knowledge.public_question(
-                    knowledge.get_question(concept_id, "guided", q_index + 1))
-            else:
-                draft = ("引导练习全部完成。最后一步是独立测验：没有提示，"
-                         "做对了才说明你是真的掌握了，而不是跟着提示走。")
-                result["action"] = "advance"
-                result["next_stage"] = "test"
-                storage.update_session(session_id, stage="test", q_index=0)
-                result["question"] = knowledge.public_question(
-                    knowledge.get_question(concept_id, "test", 0))
+        focus = next((e["payload"]["node_id"] for e in events if e["kind"] == "focus"), None)
+        done = {a["question_id"] for a in prior + [record] if a["stage"] == "guided"}
+        choice = skills.select_guided(student, cid, misconception, focus, done)
+        if choice:
+            idx, trace = choice
+            storage.record_event(sid, "selection", trace)
+            result["selection"] = trace["reason"]
+            why = {"diagnosis": "先练与你刚才的误区对应的步骤。",
+                   "focus": "先练你选中的子知识点。",
+                   "history": "先复查过去容易出错的步骤。",
+                   "elo": "接下来做一道与你当前水平匹配的练习。"}
+            _advance(session, result, "guided", idx, why[trace["reason"]])
         else:
-            attempts_key = f"retry_{question['id']}"
-            events = storage.list_events(session_id)
-            retries = sum(1 for e in events if e["kind"] == "answer"
-                          and e["payload"].get("question_id") == question["id"]
-                          and not e["payload"].get("correct"))
-            if retries <= 1:
-                reason = result.get("misconception_text", "这个点还没想通")
-                draft = f"还差一点：问题出在{reason}。看完示范后请重新做一次这道题。"
-                result["action"] = "retry_with_demo"
-                result["demonstration"] = question.get("demonstration")
-                result["next_stage"] = "guided"
-                result["question"] = knowledge.public_question(question)
-            else:
-                storage.update_session(session_id, weak=1)
-                if has_next_in_stage:
-                    draft = "这道题先放一放，已经记下这是你的薄弱点，后面复习会再遇到它。先继续下一题。"
-                    result["action"] = "next_in_stage"
-                    result["next_stage"] = "guided"
-                    storage.update_session(session_id, q_index=q_index + 1)
-                    result["question"] = knowledge.public_question(
-                        knowledge.get_question(concept_id, "guided", q_index + 1))
-                else:
-                    draft = "引导练习结束（有一道题还没攻克，已记为薄弱点）。接下来是独立测验，凭现在的理解认真做。"
-                    result["action"] = "advance"
-                    result["next_stage"] = "test"
-                    storage.update_session(session_id, stage="test", q_index=0)
-                    result["question"] = knowledge.public_question(
-                        knowledge.get_question(concept_id, "test", 0))
-    else:  # test stage: no retries, collect evidence
-        events = storage.list_events(session_id)
-        test_answers = [e["payload"] for e in events
-                        if e["kind"] == "answer" and e["payload"].get("stage") == "test"]
-        if has_next_in_stage:
-            draft = "已记录，继续下一道测验题。"
-            result["action"] = "next_in_stage"
-            result["next_stage"] = "test"
-            storage.update_session(session_id, q_index=q_index + 1)
-            result["question"] = knowledge.public_question(
-                knowledge.get_question(concept_id, "test", q_index + 1))
-        else:
-            all_correct = all(a.get("correct") for a in test_answers)
-            storage.update_session(session_id, status="completed")
-            fresh = storage.get_session(session_id)
-            if all_correct and fresh["hints_used"] <= MAX_HINTS_FOR_MASTERY and not fresh["weak"]:
-                status, action = "mastered", "mastered"
-                draft = "独立测验全部通过，而且基本没有依赖提示——这个知识点算真正掌握了。去知识地图看看下一个吧。"
-            elif all_correct:
-                status, action = "passed_with_help", "passed_with_help"
-                draft = "测验答对了，但过程中用了较多提示或有薄弱题，先记为「帮助下通过」。过段时间不看提示再自测一次，答对才算扎实。"
-            else:
-                status, action = "needs_review", "needs_review"
-                draft = "独立测验没有全对，没关系——已经把卡点记进你的画像了，复习时会优先推这个知识点。学习记录不会假装你已经掌握。"
-            evidence = {"test_all_correct": all_correct,
-                        "hints_used": fresh["hints_used"], "weak": bool(fresh["weak"])}
-            storage.set_mastery(session["student"], concept_id, status, evidence)
-            review.record_result(session["student"], concept_id, status, evidence)
-            result["action"] = action
-            result["mastery"] = status
-
-    result["feedback"] = draft
-    result["session"] = storage.get_session(session_id)
+            _advance(session, result, "test", 0, "进入独立测验。提示已关闭，同题只有第一次提交能作为证据。")
+    result["session"] = storage.get_session(sid)
     return result
+
+
+def _advance(session, result, stage, idx, message):
+    sid, cid = session["id"], session["concept_id"]
+    q = knowledge.get_question(cid, stage, idx)
+    if stage == "test":
+        evidence.reserve(session["student"], cid, q["id"], sid)
+    storage.update_session(sid, stage=stage, q_index=idx)
+    result.update(action="next_in_stage" if stage == session["stage"] else "advance",
+                  next_stage=stage, question=skills.public(q, cid), feedback=message)
 
 
 def _calibration(confidence, correct: bool) -> str | None:
@@ -339,51 +331,7 @@ def _retrieval_query(student: str, message: str) -> str:
 def teacher_chat(student: str, message: str) -> dict:
     storage.add_chat_message(student, "user", message)
     history = storage.recent_chat(student, limit=10)
-    # V0.5 RAG: ground the teacher in retrieved course evidence when the
-    # index exists. No evidence -> the prompt orders honesty, not invention.
-    sources: list[dict] = []
-    system = _teacher_system_prompt(student)
-    try:
-        if rag.available():
-            sources = rag.retrieve(_retrieval_query(student, message))
-    except Exception:
-        sources = []
-    if sources:
-        evidence = "\n".join(f"[{i + 1}] 出处：{s['source']}\n{s['text']}"
-                             for i, s in enumerate(sources))
-        system += (
-            "\n\n【检索到的课程资料（优先依据这些回答；引用时在句末标注 [1] 这类编号）】\n"
-            + evidence
-            + "\n要求：涉及公式、数值、结论时必须以资料为准并标注编号；资料没覆盖的"
-              "部分要明确说“课程资料里没查到”，不要凭印象编造。"
-        )
-    reply = llm.teacher_chat(system, history)
-    if reply is None:
-        reply = _offline_teacher_reply(message)
-        mode = "offline"
-    else:
-        mode = "llm"
-    storage.add_chat_message(student, "assistant", reply)
-    return {"reply": reply, "mode": mode,
-            "sources": [{"source": s["source"], "score": s["score"]} for s in sources]}
-
-
-def _offline_teacher_reply(message: str) -> str:
-    """Keyword-grounded fallback when no LLM key/network: still guides, never fakes."""
-    best, best_hits = None, 0
-    for c in knowledge.list_concepts():
-        hits = sum(1 for kw in [c["title"], *c["key_points"]] if any(ch in message for ch in kw[:4]))
-        hits += sum(1 for word in ["放大", "静态", "工作点", "失真", "rbe", "等效", "负载", "输入电阻", "输出电阻", "射极", "共基", "共集", "通频带"] if word in message and word in c["summary"] + c["title"])
-        if hits > best_hits:
-            best, best_hits = c, hits
-    if best:
-        return (
-            f"（离线模式）你问的应该和「{best['title']}」有关。先给你一个抓手：{best['summary']}"
-            f"要点是：{'；'.join(best['key_points'])}。"
-            "你先想一步：你卡住的是概念本身，还是计算时哪一步？把你的思路写给我，我陪你一步步推。"
-            f"也可以直接在课程学习里开始「{best['title']}」，我会用题目带你过一遍。"
-        )
-    return (
-        "（离线模式）我现在没连上大模型，没法展开讲，但课程学习里的每个知识点我都备好了诊断、提示和示范。"
-        "你可以先告诉我你卡在哪个知识点，或者直接开始一节课，我们一步步来。"
-    )
+    reply = grounding.answer(student, message, _teacher_system_prompt(student), history,
+                             _retrieval_query(student, message))
+    storage.add_chat_message(student, "assistant", reply["reply"])
+    return reply

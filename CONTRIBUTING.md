@@ -7,7 +7,7 @@ Thanks for helping build an open-source guided learning agent!
 - **Teaching decisions must stay explainable.** Anything that decides
   "what to teach next / whether the student has mastered this" belongs in
   `app/tutor.py`'s state machine, not inside an LLM prompt.
-- **Never commit secrets.** API keys go in a local `.env` only (gitignored).
+- **Never commit secrets.** Inject credentials through the process environment only. Never write keys to files.
 - **Course content is data, not code.** Add or fix questions in
   `content/*.json`. Every wrong MCQ option must carry a `misconception`
   code that exists in the concept's `misconceptions` map, and every

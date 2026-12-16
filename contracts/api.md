@@ -1,4 +1,4 @@
-# 接口契约 v0.1（三组共同遵守，变更需三组负责人确认）
+# 接口契约 · 子知识点分支（保留原有概念接口）
 
 ## HTTP API
 
@@ -25,7 +25,17 @@
 
 ## 题目数据格式（content/*.json）
 
-每个知识点含 `questions.diagnose / guided / test` 三题；每题含
+每个知识点含 `questions.diagnose / guided / test` 三个题池；每题含
 `prompt / options[] / hint1 / hint2 / demonstration / explanation`，
-错误选项必须带 `misconception` 编码，且该编码必须在知识点的
+错误选项必须带 `misconception` 编码，新题该编码必须在知识点的
 `misconceptions` 字典里有对应的人话解释。
+
+## 子点增量接口
+
+- `POST /api/sessions` 可选 focus（同概念子点 ID）。网页按展示顺序从 0 计数提交 option_index，每次带 question_id 防旧页面误投。内部 Python tutor.answer 仍接原题序。不要自行加一计算 q_index，使用响应的 question。
+- public question 可有 node_id、context、example 和 work。work 是单位标签。basics_t1 在答题时将有符号的 VBC 计算值（伏）用 work 数值字段同次提交，绝对容差 0.01 V。漏传不授予定量列，旧概念接口保持可用。阶段 test 不返回下一题解析，结束才有 solutions 和各子点 nodes。测验中问老师的会话增加帮助计数。
+- `GET /api/framework/{student}` 返回原 mastery 和 nodes 数组。每项含 node_id、concept_id、title、requires、example、status、reason、columns、missing、due、ready、doubts。unseen / learning / hold / needs_review / mastered 是子点状态。doubts 独立计数，due 为 Unix 秒或 null。
+- `POST /api/doubts` 发 student、node_id、reason（question / forget / mistake / key），可带 note 和 question_id。返回 node_id、due。`GET /api/doubts/{student}` 返回所有子点目录 nodes、含 notes 的 cards 及 scheduler，notes 为空表示一般巩固。
+- `POST /api/chat` 可传 node_id 指定原问归属。响应含 saved_node、test_assisted、sources，未命中唯一节点时可自行标记。没有超过门槛的可用材料时返回明确的无依据说明。
+- `POST /api/replays` 发 student、node_id，换取待答题 question、一次性 token、kind（practice / transfer / repeat）、应用点和框架位置。打开尚未提交的卡会取回同一任务。允许提前练习。`POST /api/replays/{token}/answer` 发 student、question_id 和一个对应题型的答案。返回 correct、explanation、misconception、outcome 和下一次 due。无效或已消费令牌返回 400，不能重复改钟。
+- 以上是本机教学演示接口，没有用户认证。不要在公网使用姓名充当访问控制。默认时间只由服务端提供。

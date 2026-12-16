@@ -15,14 +15,14 @@ function loadLineExample(next) {
     <p class="labIntro">沿着电源、电阻、集电极和发射极走一圈。电阻与晶体管上的压降加起来，必须等于电源电压。</p>
     <div class="labPlot">
       <svg viewBox="0 0 188 210" role="img" aria-label="发射极接地的 NPN 电路，集电极经 3 千欧电阻接 9.2 伏，基极由可调电流驱动">
-        <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="#156849"/></marker></defs>
+        <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="var(--wire, #156849)"/></marker></defs>
         <g fill="none" stroke="currentColor" stroke-width="2.1">
           <path d="M98 26H120M109 26V39M109 81V100L84 118M84 103V154M84 139L109 164" />
-          <path d="M84 139L109 164" stroke="#156849" marker-end="url(#arr)"/>
+          <path d="M84 139L109 164" stroke="var(--wire, #156849)" marker-end="url(#arr)"/>
           <rect x="102" y="39" width="14" height="42" rx="1"/>
           <path d="M109 164V183M96 183H122M100 188H118M105 193H113"/>
-          <path d="M16 129H81" stroke="#156849" marker-end="url(#arr)"/>
-          <path d="M89 42V76" stroke="#156849" marker-end="url(#arr)"/>
+          <path d="M16 129H81" stroke="var(--wire, #156849)" marker-end="url(#arr)"/>
+          <path d="M89 42V76" stroke="var(--wire, #156849)" marker-end="url(#arr)"/>
           <circle cx="109" cy="98" r="3" fill="currentColor"/>
         </g>
         <text x="72" y="17">+9.2 V</text><text x="122" y="58">3 kΩ</text>
@@ -32,15 +32,15 @@ function loadLineExample(next) {
         <text x="14" y="182">β = 60</text>
       </svg>
       <svg viewBox="0 0 310 210" role="img" aria-label="直流负载线，绿色圆点随基极电流增大向左上方移动">
-        <g stroke="#d7e3de" stroke-dasharray="3 4"><path d="M42 35H286M42 81H286M42 127H286"/></g>
+        <g stroke="var(--grid, #d7e3de)" stroke-dasharray="3 4"><path d="M42 35H286M42 81H286M42 127H286"/></g>
         <path d="M42 20V173H295" stroke="currentColor" fill="none" stroke-width="1.5"/>
         <text x="10" y="14">IC / mA</text><text x="221" y="203">UCE / V</text>
         <text x="22" y="39">3</text><text x="22" y="85">2</text><text x="22" y="131">1</text>
         <text x="29" y="188">0</text><text x="271" y="188">9.2</text>
-        <path d="M42 32L282 173" stroke="#71a793" stroke-width="2.8" fill="none"/>
-        <path d="M47.2 28V173" stroke="#c37338" stroke-dasharray="4 4"/>
+        <path d="M42 32L282 173" stroke="var(--load, #71a793)" stroke-width="2.8" fill="none"/>
+        <path d="M47.2 28V173" stroke="var(--boundary, #c37338)" stroke-dasharray="4 4"/>
         <text x="63" y="28" fill="#9d5020">饱和近似边界</text>
-        <path id="labGuide" stroke="#157347" stroke-dasharray="4 3" fill="none"/>
+        <path id="labGuide" stroke="var(--guide, #157347)" stroke-dasharray="4 3" fill="none"/>
         <circle id="labDot" r="6.5" fill="#116346" stroke="white" stroke-width="2"/>
         <text x="150" y="73" fill="#47675a">直流负载线</text>
       </svg>
@@ -62,6 +62,7 @@ function loadLineExample(next) {
     const x = 42 + uce * 240 / 9.2, y = 173 - ic * 46;
     $("#labDot").setAttribute("cx", x);
     $("#labDot").setAttribute("cy", y);
+    $("#labDot").dataset.limited = String(limited);
     $("#labDot").setAttribute("fill", limited ? "#be5c20" : "#116346");
     $("#labGuide").setAttribute("d", `M42 ${y}H${x}V173`);
     $("#ibLabel").textContent = ib + " μA";

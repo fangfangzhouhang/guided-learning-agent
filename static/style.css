@@ -107,7 +107,7 @@ summary{color:var(--brand-dark);cursor:pointer;line-height:1.6;font-size:14px}
 .chatTarget select{width:auto}
 #replayBody label.opt{display:block}
 #replayBody .prompt{margin:14px 0}
-@media(max-width:640px){.topbar-in{gap:6px}.logo{font-size:16px}nav.mainnav{margin:0;gap:1px;flex-wrap:wrap}nav.mainnav a{padding:6px 8px;font-size:13px}.namebar span:last-child{display:none}.chatwrap{height:calc(100dvh - 340px);min-height:260px}}
+@media(max-width:640px){.topbar-in{gap:6px}.logo{font-size:16px}nav.mainnav{margin:0;gap:1px;flex-wrap:wrap}nav.mainnav a{padding:6px 8px;font-size:13px}.namebar .name-help{display:none}.chatwrap{height:calc(100dvh - 340px);min-height:260px}}
 
 .labTitle,.labMeters,.labPlot{display:flex;justify-content:space-between;align-items:center;gap:10px}
 .labTitle h2{font-size:21px;margin:6px 0 0}
@@ -147,3 +147,5 @@ summary{color:var(--brand-dark);cursor:pointer;line-height:1.6;font-size:14px}
 .doubt{scroll-margin-top:150px}
 @media(max-width:720px){.concept-card{grid-template-columns:1fr 1fr;gap:9px;padding:12px}.station{grid-column:1/-1;display:grid;grid-template-columns:1fr auto;gap:6px}.station .idx{justify-content:start;gap:10px}.station button{grid-column:2;grid-row:1/3;align-self:center;margin:0}.station h3{font-size:16px;grid-column:1}.branch{padding:10px}.nodeLink{font-size:14px}}
 @media(max-width:360px){.concept-card,.station{display:flex;flex-direction:column}}
+.nexttip a { display:inline-block }
+.nodeLink { text-wrap:balance }

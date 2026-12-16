@@ -12,8 +12,12 @@ function loadLineExample(next) {
   panel.innerHTML = `
     <div class="labTitle"><div><small>分步示范　/　NPN 工作区</small>
       <h2>基流加倍，集电极电流也会加倍吗？</h2></div><b id="labStep">1 / 3</b></div>
-    <p class="labIntro">沿着电源、电阻、集电极和发射极走一圈。电阻与晶体管上的压降加起来，必须等于电源电压。</p>
-    <div class="labPlot">
+
+    <div role="group" class="plotSwitch" aria-label="查看图解">
+      <button data-plot="circuit" aria-pressed="true">电路图</button>
+      <button data-plot="line" aria-pressed="false">负载线</button>
+    </div>
+    <div class="labPlot" data-show="circuit">
       <svg viewBox="0 0 188 210" role="img" aria-label="发射极接地的 NPN 电路，集电极经 3 千欧电阻接 9.2 伏，基极由可调电流驱动">
         <defs><marker id="arr" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="5" markerHeight="5" orient="auto-start-reverse"><path d="M0 0L10 5L0 10Z" fill="var(--wire, #156849)"/></marker></defs>
         <g fill="none" stroke="currentColor" stroke-width="2.1">
@@ -31,7 +35,7 @@ function loadLineExample(next) {
         <text x="65" y="148">B</text><text x="119" y="103">C</text><text x="118" y="168">E</text>
         <text x="14" y="182">β = 60</text>
       </svg>
-      <svg viewBox="0 0 310 210" role="img" aria-label="直流负载线，绿色圆点随基极电流增大向左上方移动">
+      <svg viewBox="0 0 310 210" role="img" aria-label="直流负载线，工作点随基极电流增大向左上方移动">
         <g stroke="var(--grid, #d7e3de)" stroke-dasharray="3 4"><path d="M42 35H286M42 81H286M42 127H286"/></g>
         <path d="M42 20V173H295" stroke="currentColor" fill="none" stroke-width="1.5"/>
         <text x="10" y="14">IC / mA</text><text x="221" y="203">UCE / V</text>
@@ -48,13 +52,21 @@ function loadLineExample(next) {
     <div class="labMeters" aria-live="polite">
       <span>按 β 推算<b id="demand"></b></span><span>实际近似 IC<b id="collector"></b></span>
       <span>剩余 UCE<b id="voltage"></b></span></div>
-    <div id="labText"></div>
+
     <div id="labSlider" hidden><label for="drive">调节 IB　<strong id="ibLabel"></strong></label>
       <input id="drive" type="range" min="5" max="80" value="30" step="5">
       <div class="cardTop"><span>5 μA</span><span>50 μA · 近似转折</span><span>80 μA</span></div>
       <p id="liveRule"></p></div>
+    <div id="labText"></div>
     <div class="row" id="labActions"></div>
-    <small>模型假设：直流稳态，忽略漏电，饱和压降取 0.2 V 作分段估算。转折点是演示近似，真实器件会平滑过渡。</small>`;
+    <details class="derive"><summary>模型假设</summary><p>直流稳态，忽略漏电，饱和压降取 0.2 V 作分段估算。真实器件会平滑过渡。</p></details>`;
+
+  const plots = panel.querySelectorAll("[data-plot]");
+  function showPlot(name) {
+    $(".labPlot").dataset.show = name;
+    plots.forEach(btn => btn.setAttribute("aria-pressed", String(btn.dataset.plot === name)));
+  }
+  plots.forEach(btn => btn.onclick = () => showPlot(btn.dataset.plot));
 
   const draw = () => {
     const ib = Number($("#drive").value);
@@ -75,19 +87,21 @@ function loadLineExample(next) {
   };
   $("#drive").oninput = draw;
   draw();
-  $("#labText").innerHTML = "<h3>① 先算电阻上的压降</h3><p>IB = 30 μA 时，60 × 0.030 = 1.8 mA。电阻分走 3 × 1.8 = 5.4 V，管子还剩 3.8 V。图上每个点都满足 UCE + 3 IC = 9.2。</p>";
+  $("#labText").innerHTML = "<h3>先算电阻上的压降</h3><p>IB = 30 μA 时，60 × 0.030 = 1.8 mA。电阻分走 3 × 1.8 = 5.4 V，管子还剩 3.8 V。图上每个点都满足 UCE + 3 IC = 9.2。</p>";
   $("#labActions").innerHTML = '<button id="predictBtn" class="btn">下一步 · 先预测</button>';
   $("#predictBtn").onclick = () => {
     $("#labStep").textContent = "2 / 3";
-    $("#labText").innerHTML = "<h3>② 把 IB 从 30 调到 60 μA</h3><p>先预测电流会怎样变，再看图。预测只用于示范。</p>";
+    $("#labText").innerHTML = "<h3>把 IB 从 30 调到 60 μA</h3><p>先预测电流会怎样变，再看图。预测只用于示范。</p>";
     $("#labActions").innerHTML = '<button class="btn ghost" id="double">跟着加倍</button><button class="btn" id="limit">增长受限</button>';
     $("#double").onclick = () => reveal(false);
     $("#limit").onclick = () => reveal(true);
   };
   function reveal(predictedLimit) {
     $("#labStep").textContent = "3 / 3";
-    $("#labText").innerHTML = "<h3>③ " + (predictedLimit ? "你抓住了外电路的限制" : "检查一下电源够不够") +
-      "</h3><p>刚才 IB = 60 μA 时，要达到 3.6 mA，电阻就需要 10.8 V，已经超过电源。按饱和压降估算，上限只有 (9.2 − 0.2) / 3 = 3 mA。先判断工作区，再决定能否使用 IC = β IB。</p>";
+    $("#labText").innerHTML = "<h3>" + (predictedLimit ? "你抓住了外电路的限制" : "检查一下电源够不够") +
+      "</h3><p>先判断工作区，再决定能否使用 IC = β IB。</p>" +
+      "<details class='derive'><summary>为什么上限是 3 mA？</summary><p>IB = 60 μA 时，假如要达到 3.6 mA，电阻就需要 10.8 V，已经超过电源。按饱和压降估算，上限只有 (9.2 − 0.2) / 3 = 3 mA。</p></details>";
+    showPlot("line");
     $("#labSlider").hidden = false;
     $("#drive").value = "60";
     draw();

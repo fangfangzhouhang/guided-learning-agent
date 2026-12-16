@@ -1,106 +1,25 @@
-/* Color choices are independent of the learner and the current route. */
-.theme-picker {
-  display: inline-flex;
-  gap: 2px;
-  margin-left: auto;
-  border: 1px solid var(--line);
-  border-radius: 99px;
-  padding: 3px;
-  background: var(--bg);
+/* One palette per theme. Structure and controls are shared. */
+:root {
+  color-scheme:light;
+  --bg:#f4f7f4; --card:#fff; --panel:#eef5f0; --field:#fff;
+  --ink:#172720; --muted:#536960; --line:#dfe9e3; --edge:#bed1c6;
+  --brand:#157347; --brand-dark:#0f5d3b; --brand-soft:#e2f2e9; --on-brand:#fff;
+  --cover:#115d40; --cover-end:#1e8053; --signal:#bff8cd; --on-cover:#fff;
+  --notice:#fff4dc; --warn:#8a441c; --danger-bg:#fff0ed; --danger:#97351f;
+  --header:rgba(255,255,255,.96); --shadow:0 12px 42px #143b2917;
 }
-.theme-picker button {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  gap: 5px;
-  font-size: 13px;
-  padding: 6px 11px;
-  border: 0;
-  border-radius: 99px;
-  background: transparent;
-  color: var(--muted);
-}
-.theme-picker button:hover { color: var(--ink) }
-.theme-picker button[aria-pressed="true"] {
-  background: var(--brand);
-  color: white;
-  font-weight: 600;
-}
-.theme-picker svg { width: 15px; height: 15px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round }
-:focus-visible { outline: 2px solid var(--brand); outline-offset: 3px }
-.namebar { padding-bottom: 7px }
-@media(max-width:420px) {
-  .namebar input { width: 102px }
-  .theme-picker button { padding: 7px 8px }
-}
-
 :root[data-theme="dark"] {
-  color-scheme: dark;
-  --bg: #101010;
-  --card: #1a1a1a;
-  --ink: #f3f3f3;
-  --muted: #bdbdbd;
-  --line: #3a3a3a;
-  --brand: #ededed;
-  --brand-dark: #fafafa;
-  --brand-soft: #303030;
-  --gold: #dedede;
-  --warn: #f2f2f2;
-  --panel: #232323;
-  --field: #141414;
-  --edge: #5d5d5d;
-  accent-color: #eee;
+  color-scheme:dark;
+  --bg:#101010; --card:#1a1a1a; --panel:#232323; --field:#151515;
+  --ink:#f5f5f5; --muted:#bdbdbd; --line:#363636; --edge:#555;
+  --brand:#ededed; --brand-dark:#fff; --brand-soft:#313131; --on-brand:#131313;
+  --cover:#1c1c1c; --cover-end:#303030; --signal:#e1e1e1; --on-cover:#fafafa;
+  --notice:#292929; --warn:#ececec; --danger-bg:#292929; --danger:#fff;
+  --header:rgba(20,20,20,.97); --shadow:0 12px 42px #0006;
+  --wire:#fff; --load:#ebebeb; --grid:#474747; --boundary:#999; --guide:#bdbdbd;
 }
-[data-theme="dark"] header.topbar { background: rgba(20,20,20,.97) }
-[data-theme="dark"] .hero {
-  background: linear-gradient(120deg, #2c2c2c, #1b1b1b);
-  border: 1px solid var(--line);
-}
-[data-theme="dark"] .hero .bar i { background: #efefef }
-[data-theme="dark"] :is(.nexttip,.diag,.statuspill,.statuspill.on,.statuspill.off) {
-  background: var(--panel);
-  color: var(--ink);
-  border-color: var(--line);
-}
-[data-theme="dark"] :is(.stationNum,.exampleTag,.flag,.branch .reason,.labIntro,#labText p,#liveRule) {
-  color: var(--muted);
-}
-[data-theme="dark"] .branch { background: var(--panel); border-color: var(--line) }
-[data-theme="dark"] .branch.located { background: var(--brand-soft) }
-[data-theme="dark"] .concept-card:hover { box-shadow: 0 5px 16px #0004; border-color: var(--edge) }
-[data-theme="dark"] :is(.markForm,.chatTarget) { background: var(--card) }
-[data-theme="dark"] :is(.namebar input,.chatbar input,.markForm input,.markForm select,.chatTarget select,.txtin,.numin,.opt,.confseg button) {
-  background: var(--field);
-  color: var(--ink);
-  border-color: var(--edge);
-}
-[data-theme="dark"] ::placeholder { color: #a0a0a0 }
-[data-theme="dark"] :is(.msg.ai,.chip,.steps span,.feedback.bad), [data-theme="dark"] #labSlider {
-  background: var(--brand-soft);
-  color: var(--muted);
-}
-[data-theme="dark"] .steps span.done { color: var(--ink) }
-[data-theme="dark"] .feedback.bad { color: var(--ink); border-left: 3px dashed #ccc }
-[data-theme="dark"] .feedback.ok { border-left: 3px solid white }
-[data-theme="dark"] :is(.chip.review,.chip.help) { color: var(--ink); outline: 1px dashed #979797 }
-[data-theme="dark"] .btn, [data-theme="dark"] :is(nav.mainnav a.active,.steps span.now,.msg.me,.chip.mastered,.confseg button.sel,.theme-picker button[aria-pressed="true"]) {
-  background: var(--brand);
-  color: #141414;
-}
-[data-theme="dark"] .btn.ghost { background: transparent; color: var(--brand); border-color: #838383 }
-[data-theme="dark"] .opt:hover { border-color: #ddd }
-[data-theme="dark"] .opt.sel { background: #383838; border-color: #fff; box-shadow: inset 3px 0 white }
-[data-theme="dark"] .flag, [data-theme="dark"] .nexttip a { color: white; text-decoration: underline; text-underline-offset: 3px }
-[data-theme="dark"] .labPlot { background: var(--field) }
-[data-theme="dark"] .labMeters { background: var(--brand-soft) }
-[data-theme="dark"] .labPlot svg { color: #e8e8e8; border-color: var(--line) }
-[data-theme="dark"] .labPlot text { fill: #ededed }
-[data-theme="dark"] .labPlot {
-  --wire: #fff;
-  --load: #ebebeb;
-  --grid: #474747;
-  --boundary: #9b9b9b;
-  --guide: #bdbdbd;
-}
-[data-theme="dark"] #labDot { fill: #fff; stroke: #141414; stroke-width: 2 }
-[data-theme="dark"] #labDot[data-limited="true"] { fill: #222; stroke: #fff; stroke-width: 3 }
+[data-theme="dark"] .labPlot text {fill:var(--ink)}
+[data-theme="dark"] #labDot {fill:white;stroke:#141414;stroke-width:2}
+[data-theme="dark"] #labDot[data-limited="true"] {fill:#222;stroke:white;stroke-width:3}
+[data-theme="dark"] .flag {text-decoration:underline;text-underline-offset:3px}
+[data-theme="dark"] .nodeStatus {font-weight:500}

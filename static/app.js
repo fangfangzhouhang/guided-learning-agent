@@ -3,6 +3,11 @@ function esc(text) {
   el.textContent = text ?? "";
   return el.innerHTML;
 }
+// Keep short device parameters together on narrow screens. Escape before adding markup.
+function promptText(value) {
+  return esc(value).replace(/[a-zA-Zβπ]{1,5} *= *[+−-]?\d+(?:\.\d+)?(?: *[kμm]?[ΩAV])?/gu,
+    term => '<span class="parameter">' + term + '</span>');
+}
 /* Guided Learning Agent — multi-page UI (hash routing).
    Pages: #/course  #/study/<conceptId>  #/chat  #/profile
    API shapes follow app/tutor.py: sessions return {session, question, stage};
@@ -35,11 +40,32 @@ function route() {
   else if (page === "profile") { $("#view-profile").classList.add("active"); loadProfile(); }
   else { $("#view-course").classList.add("active"); loadCourse(); }
   if (!["chat", "doubts"].includes(page)) refreshNodes();
+  document.querySelectorAll("[data-nav]").forEach(a => {
+    if (a.classList.contains("active")) a.setAttribute("aria-current","page");
+    else a.removeAttribute("aria-current");
+  });
   refreshDueBadge();
   window.scrollTo(0, 0);
 }
 window.addEventListener("hashchange", route);
-$("#student").addEventListener("change", () => { chatLoadedFor = ""; route(); });
+function closeAccount() { $(".account").open = false; }
+$("#student").addEventListener("change", () => {
+  $("#avatar").textContent = student().slice(0,1).toUpperCase();
+  chatLoadedFor = "";
+  route();
+});
+$("#saveName").onclick = closeAccount;
+$("#student").addEventListener("keydown", e => {
+  if (e.key === "Enter" && !e.isComposing) { e.target.blur(); closeAccount(); }
+});
+document.addEventListener("click", e => { if (!e.target.closest(".account")) closeAccount(); });
+document.addEventListener("keydown", e => { if (e.key === "Escape") closeAccount(); });
+$("#markButton").onclick = () => {
+  const block = $("#newMark");
+  block.hidden = !block.hidden;
+  $("#markButton").setAttribute("aria-expanded", String(!block.hidden));
+  if (!block.hidden) block.querySelector("select")?.focus();
+};
 
 /* ---------------- status / offline diagnosis ---------------- */
 async function loadStatus() {
@@ -55,7 +81,7 @@ async function loadStatus() {
       pill.className = "statuspill off";
       const d = $("#chatDiag");
       d.style.display = "block";
-      d.textContent = "当前使用离线引导。检索依据不足时会明确说明，问题仍可记入疑问仓。";
+      d.textContent = "离线时仍可记录问题，资料不足会明确说明。";
     }
   } catch (e) { pill.textContent = "AI 老师：状态未知"; }
 }
@@ -64,7 +90,7 @@ async function loadStatus() {
 async function loadCourse() {
   if (!courseData) {
     courseData = await api("/api/course");
-    $("#courseTitle").textContent = courseData.title || "三极管放大电路";
+    $("#courseTitle").textContent = courseData.title.replace(/^现电 · /, "");
     concepts = {}; courseData.concepts.forEach(c => concepts[c.id] = c);
   }
   const who = student(), id = encodeURIComponent(who);
@@ -82,9 +108,9 @@ async function startStudy(conceptId, focus) {
   const c = concepts[conceptId];
   locateQuestion({node_id: focus});
   if (!c) { location.hash = "#/course"; return; }
-  $("#studyGoal").hidden = false;
+  $("#studyGoal").hidden = true;
   $("#studyTitle").textContent = c.title;
-  $("#studyGoal").textContent = "先判断，再练习。进入测验后独立作答，中途问老师会标记为有帮助。";
+  $("#studyGoal").textContent = "";
   $("#studyMark").replaceChildren();
   $("#qcard").innerHTML = "<p class=\"empty\">正在准备题目…</p>";
   const res = await post("/api/sessions", { student: student(), concept_id: conceptId, focus });
@@ -92,13 +118,7 @@ async function startStudy(conceptId, focus) {
   sessionId = res.session.id;
   exampleShown = false;
   curStage = res.stage || "diagnose";
-  introThen(res);
-}
-function introThen(res) {
-  stageUI(curStage, false);
-  $("#qcard").innerHTML = "<p style=\"line-height:1.8;font-size:15px\">" + res.message + "</p>" +
-    "<div class=\"row\"><button class=\"btn\" id=\"beginBtn\">开始第一题 →</button></div>";
-  $("#beginBtn").onclick = () => showQuestion(res.question, curStage);
+  showQuestion(res.question, curStage);
 }
 function stageUI(stage, done) {
   const order = ["diagnose", "guided", "test"];
@@ -114,42 +134,46 @@ function showQuestion(q, stage) {
     stageUI("guided", false);
     $("#studyGoal").hidden = true;
     loadLineExample(() => showQuestion(q, stage));
-    $("#qcard").scrollIntoView({block: "start"});
+    if (window.scrollY > 180) $("#view-study").scrollIntoView({block: "start"});
     return;
   }
   curQ = q; curStage = stage || curStage; selOpt = null; conf = null;
   stageUI(curStage, false);
   if (!q) { showDone(null); return; }
-  $("#studyGoal").hidden = curStage === "test";
-  let html = "<div class='prompt'>" + esc(q.context || "") + esc(q.prompt) + "</div>";
+  $("#studyGoal").hidden = true;
+  let html = "<div class='prompt'>" + promptText(q.context) + promptText(q.prompt) + "</div>";
   if (q.work) html += "<label>演算记录 · " + esc(q.work) +
     "<input class='numin' id='work' type='number' step='any' required></label>";
-  html += "<div class=\"conflabel\">答题前先估一下把握（会被记录，用来抓“自以为会”）：</div><div class=\"confseg\">" +
-    [1, 2, 3, 4, 5].map(n => "<button data-c=\"" + n + "\" onclick=\"pickConf(" + n + ")\">" + n + "</button>").join("") + "</div>";
+  const confidence = `<details class="confChoice"><summary>有多大把握？（选填）</summary>
+    <div class="confseg">${[1,2,3,4,5].map(n =>
+    `<button data-c="${n}" aria-pressed="false" onclick="pickConf(${n})">${n}</button>`).join("")}</div></details>`;
   if (q.type === "mcq") {
-    html += q.options.map((o, i) => "<button class=\"opt\" data-i=\"" + i + "\" onclick=\"pickOpt(" + i + ")\">" + "ABCDEFGH"[i] + ". " + o + "</button>").join("");
-    html += "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitMCQ()\">提交答案</button>";
+    html += q.options.map((o, i) =>
+      `<button class="opt" aria-pressed="false" data-i="${i}" onclick="pickOpt(${i})">
+         <span class="optionKey">${"ABCDEFGH"[i]}</span><span>${esc(o)}</span>${icon("check",18)}
+       </button>`).join("");
+    html += confidence + "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitMCQ()\">提交答案</button>";
   } else if (q.type === "numeric") {
-    html += "<input class=\"numin\" id=\"numin\" type=\"number\" step=\"any\" placeholder=\"输入数值" + (q.unit ? "（单位：" + q.unit + "）" : "") + "\">";
-    html += "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitText()\">提交答案</button>";
+    html += "<input class=\"numin\" aria-label=\"数值答案\" id=\"numin\" type=\"number\" step=\"any\" placeholder=\"输入数值" + (q.unit ? "（单位：" + q.unit + "）" : "") + "\">";
+    html += confidence + "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitText()\">提交答案</button>";
   } else {
-    html += "<textarea class=\"txtin\" id=\"txtin\" placeholder=\"用自己的话写清楚因果，老师会按要点点评\"></textarea>";
-    html += "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitText()\">提交答案</button>";
+    html += "<textarea class=\"txtin\" aria-label=\"解释答案\" id=\"txtin\" placeholder=\"用自己的话写清楚因果，老师会按要点点评\"></textarea>";
+    html += confidence + "<div class=\"row\"><button class=\"btn\" id=\"submitBtn\" onclick=\"submitText()\">提交答案</button>";
   }
-  if (curStage !== "test") html += "<button class=\"hintlink\" onclick=\"getHint()\">💡 看提示（会被记录）</button>";
-  else html += "<span class=\"chip review\">独立测验 · 无提示</span>";
+  if (curStage !== "test") html += "<button class=\"hintlink\" onclick=\"getHint()\">" + icon("hint",17) + " 看提示</button>";
+  else html += "<span class=\"chip review\">测验无提示，问老师计帮助</span>";
   html += "</div><div class=\"feedback\" id=\"fb\"></div>";
   $("#qcard").innerHTML = html;
-  $("#qcard").scrollIntoView({block: "start"});
+  if (window.scrollY > 180) $("#view-study").scrollIntoView({block: "start"});
 }
-function pickConf(n) { conf = n; document.querySelectorAll(".confseg button").forEach(b => b.classList.toggle("sel", +b.dataset.c === n)); }
-function pickOpt(i) { selOpt = i; document.querySelectorAll(".opt").forEach(b => b.classList.toggle("sel", +b.dataset.i === i)); }
+function pickConf(n) { conf = n; document.querySelectorAll(".confseg button").forEach(b => { b.classList.toggle("sel", +b.dataset.c === n); b.setAttribute("aria-pressed", String(+b.dataset.c === n)); }); }
+function pickOpt(i) { selOpt = i; document.querySelectorAll("#qcard .opt").forEach(b => { b.classList.toggle("sel", +b.dataset.i === i); b.setAttribute("aria-pressed", String(+b.dataset.i === i)); }); }
 async function getHint() {
   try {
     const d = await post("/api/sessions/" + sessionId + "/hint", {});
     const fb = $("#fb");
     fb.className = "feedback ok";
-    fb.innerHTML = "<div class=\"fb-title\">💡 提示 " + d.hint_level + "</div>" + d.hint + (d.demonstration ? "\n\n示范：" + d.demonstration : "");
+    fb.innerHTML = "<div class=\"fb-title\">提示 " + d.hint_level + "</div>" + d.hint + (d.demonstration ? "\n\n示范：" + d.demonstration : "");
   } catch (e) {
     const fb = $("#fb"); fb.className = "feedback bad"; fb.textContent = "这一步不能使用提示。";
   }
@@ -182,14 +206,15 @@ async function doSubmit(body) {
   const fb = $("#fb");
   fb.className = "feedback " + (d.correct ? "ok" : "bad");
   document.querySelectorAll("#qcard button").forEach(b => b.disabled = true);
-  let html = "<div class=\"fb-title\">" + (d.correct ? "✅ 答对了" : "❌ 这次没对") + "</div>" + (d.feedback || "");
+  let html = "<div class=\"fb-title\">" + (d.correct ? "答对了" : "再看这一步") + "</div>" + (d.feedback || "");
   if (!d.correct && d.node_id) html += "\n已记入疑问仓 · " + esc(nodeName(d.node_id));
   if (d.judge_feedback) html += "\n\n老师点评：" + esc(d.judge_feedback);
-  if (d.explanation) html += "\n\n解析：" + d.explanation;
+  if (d.explanation && !d.demonstration) html += "\n\n解析：" + d.explanation;
   if (d.calibration) html += "\n\n" + d.calibration;
   if (d.demonstration) html += "\n\n示范讲解：" + d.demonstration;
   if (d.question) html += "<div class=\"row\"><button class=\"btn\" id=\"nextBtn\">继续 →</button></div>";
   fb.innerHTML = html;
+  fb.scrollIntoView({block:"nearest"});
   if (d.question) {
     const nq = d.question, ns = d.next_stage || curStage;
     $("#nextBtn").onclick = () => showQuestion(nq, ns);
@@ -200,7 +225,7 @@ async function doSubmit(body) {
 function showDone(mastery, result = {}) {
   stageUI("test", true);
   studyMark(curQ);
-  const labels = { mastered: "本站独立测验通过", passed_with_help: "本轮练习通过", needs_review: "🔴 需要复习" };
+  const labels = { mastered: "本站独立测验通过", passed_with_help: "本轮练习通过", needs_review: "需要复习" };
   $("#qcard").innerHTML = "<div class=\"done-panel\"><div class=\"big\">" + (labels[mastery] || "本轮完成") + "</div>" +
     "<p>" + esc(result.feedback || "") + "</p>" +
     (result.nodes?.region ? "<p class='nodeResult'>NPN 工作区 · " +
@@ -221,7 +246,7 @@ async function loadChat() {
   const box = $("#chatlog"); box.innerHTML = "";
   try {
     const h = await api("/api/chat/" + encodeURIComponent(student()));
-    if (!h.messages.length) addMsg("ai", "我是你的现电老师。哪里不懂直接问，我不会直接报答案，会带着你一步步想明白。");
+    if (!h.messages.length) addMsg("ai", "你卡在哪一步？把你的想法写下来，我们一起梳理。");
     h.messages.forEach(m => addMsg(m.role === "user" ? "me" : "ai", m.content));
   } catch (e) { addMsg("ai", "我是你的现电老师。哪里不懂都可以问我。"); }
   box.scrollTop = box.scrollHeight;
@@ -239,9 +264,9 @@ async function sendChat() {
   try {
     const d = await post("/api/chat", { student: student(), message: text, node_id: $("#chatTarget").value || null });
     if (who !== student()) { $("#chatsend").disabled = false; return; }
-    let extra = d.mode === "offline" ? "\n（当前是离线模板引导；页面顶部有离线原因自检）" : "";
+    let extra = "";
     if ((d.sources || []).length) {
-      extra += "\n\n📚 本次回答依据：" + d.sources.map((s, i) => "[" + (i + 1) + "] " + s.source).join("；");
+      extra += "\n\n依据　" + d.sources.map((s, i) => "[" + (i + 1) + "] " + s.source).join("；");
     }
     if (d.test_assisted) extra += "\n测验期间问老师，本轮已标记为有帮助。";
     addMsg("ai", d.reply + extra + (d.saved_node ? "\n已记入疑问仓 · " + nodeName(d.saved_node) : "\n还未归类，可在下方指定子点。"));
@@ -252,7 +277,7 @@ async function sendChat() {
   loadStatus();
 }
 $("#chatsend").addEventListener("click", sendChat);
-$("#chatin").addEventListener("keydown", e => { if (e.key === "Enter") sendChat(); });
+$("#chatin").addEventListener("keydown", e => { if (e.key === "Enter" && !e.isComposing && !$("#chatsend").disabled) sendChat(); });
 
 /* ---------------- profile page ---------------- */
 /* ---------------- review ---------------- */
@@ -265,43 +290,45 @@ function fmtDue(ts) {
 async function loadReview() {
   const r = await api("/api/reviews/" + encodeURIComponent(student()));
   const badge = $("#dueBadge");
-  if (badge) badge.textContent = r.due.length ? "（" + r.due.length + "）" : "";
-  let html = "<div class=\"pcard\"><h3>⏰ 到期该复测了</h3>" + (r.due.length
-    ? "<ul>" + r.due.map(x => "<li>" + esc(x.title) + "（到期 " + fmtDue(x.due) + "）—— <a href=\"#/study/" +
-      x.concept_id + "\">现在复测</a></li>").join("") + "</ul>"
-    : "<p class=\"empty\">现在没有到期项。学完的知识点会在遗忘前自动出现在这里。</p>") + "</div>";
-  html += "<div class=\"pcard\"><h3>🗓 排队中</h3>" + (r.upcoming.length
-    ? "<ul>" + r.upcoming.map(x => "<li>" + esc(x.title) + "：下次 " + fmtDue(x.due) + "</li>").join("") + "</ul>"
-    : "<p class=\"empty\">还没有排期，先去课程页学完一节。</p>") + "</div>";
-  $("#reviewBody").innerHTML = html;
+  if (badge) badge.textContent = r.due.length || "";
+  function section(title, items, ready) {
+    const rows = items.map(x => `<li><a href="#/study/${x.concept_id}">${esc(x.title)} ${icon("next",15)}</a>
+      <small>${ready ? "已到期" : "下次复习"}　${fmtDue(x.due)}</small></li>`).join("");
+    return `<div class="pcard"><h3>${icon(ready ? "review" : "course")} ${title}</h3>
+      ${rows ? "<ul>" + rows + "</ul>" : '<p class="empty">' + (ready ? "今天没有到期的整站复习。" : "完成一站测验后，这里会出现下次复习时间。") + "</p>"}</div>`;
+  }
+  $("#reviewBody").innerHTML = section("到期复习", r.due, true) + section("接下来", r.upcoming, false);
 }
 
 async function loadProfile() {
-  const p = await api("/api/profile/" + encodeURIComponent(student()));
-  const state = { mastered: "本站测验通过", passed_with_help: "本轮练习通过", needs_review: "🔴 待复习" };
-  const entries = Object.entries(p.mastery || {});
-  let html = "<div class=\"pcard\"><h3>📊 掌握情况</h3>" + (entries.length
-    ? "<ul>" + entries.map(([cid, m]) => "<li>" + ((concepts[cid] || {}).title || cid) + "：" + (state[m.status] || m.status) +
-      "（测验全对：" + (m.evidence.test_all_correct ? "是" : "否") + "，用提示 " + m.evidence.hints_used + " 次）</li>").join("") + "</ul>"
-    : "<p class=\"empty\">还没有完成过任何知识点，先去课程页走完一节。</p>") + "</div>";
-  html += "<div class=\"pcard\"><h3>⚠️ 你反复出现的误区</h3>" + ((p.misconceptions || []).length
-    ? "<ul>" + p.misconceptions.map(m => "<li>出现 " + m.count + " 次：" + m.text + "</li>").join("") + "</ul>"
-    : "<p class=\"empty\">暂时没有记录到反复误区，继续保持。</p>") + "</div>";
-  html += "<div class=\"pcard\"><h3>🎯 下一步建议</h3><p>" + ((p.recommendation || {}).reason || "") +
-    ((p.recommendation || {}).concept_id ? " —— <a href=\"#/study/" + p.recommendation.concept_id + "\">现在就去</a>" : "") + "</p></div>";
-  if ((p.hardest_questions || []).length) {
-    html += "<div class=\"pcard\"><h3>📐 大家觉得最难的题（作答数据标定）</h3><p>你的当前水平分：" +
-      p.student_rating + "（与题目同尺对比，答对难题涨得多）</p><ul>" +
-      p.hardest_questions.map(q => "<li>难度 " + q.rating + "（" + q.attempts + " 次作答）：" + esc(q.title) + "</li>").join("") + "</ul></div>";
-  }
-  $("#profileBody").innerHTML = html;
+  const id = encodeURIComponent(student());
+  const [p, data] = await Promise.all([api("/api/profile/" + id), api("/api/framework/" + id)]);
+  if (encodeURIComponent(student()) !== id) return;
+  const entries = Object.entries(p.mastery);
+  const count = data.nodes.filter(n => n.status === "mastered").length;
+  const passed = entries.filter(([, m]) => m.status === "mastered").length;
+  const progress = entries.map(([cid, m]) => `<li>${esc(concepts[cid]?.title || cid)}
+    <small>${m.status === "mastered" ? "本站测验通过" : stateLabels[m.status]}　·　提示 ${m.evidence.hints_used ?? 0} 次</small></li>`).join("");
+  const mistakes = p.misconceptions.map(m =>
+    `<li>${esc(m.text)}<small>出现 ${m.count} 次</small></li>`).join("");
+  const ranked = p.hardest_questions.map(q => `<li>${esc(q.title)}<small>难度 ${q.rating}　·　${q.attempts} 次作答</small></li>`).join("");
+  $("#profileBody").innerHTML = `<div class="pcard"><h3>${icon("profile")} 学习进度</h3>
+    <p>已掌握 ${count} / ${data.nodes.length} 个子点，已通过 ${passed} / ${courseData.concepts.length} 站测验。</p>
+    ${progress ? "<details><summary>各站独立测验记录</summary><ul>" + progress + "</ul></details>" : '<a href="#/course">选择第一站</a>'}</div>
+    <div class="pcard"><h3>${icon("review")} 常见误区</h3>
+    ${mistakes ? "<ul>" + mistakes + "</ul>" : '<p class="empty">还没有记录到误区。</p>'}
+    <a href="#/doubts">查看疑问仓 ${icon("next",16)}</a></div>
+    <div class="pcard"><h3>${icon("course")} 下一步</h3><p>${esc(p.recommendation.reason)}</p>
+    ${p.recommendation.concept_id ? `<a href="#/study/${p.recommendation.concept_id}">开始学习 ${icon("next",16)}</a>` : ""}</div>
+    ${ranked ? `<details class="pcard"><summary>选题参考 · 水平分 ${p.student_rating}</summary>
+    <p>评级只影响练习顺序，不作掌握证据。</p><ul>${ranked}</ul></details>` : ""}`;
 }
 
 async function refreshDueBadge() {
   try {
     const r = await api("/api/reviews/" + encodeURIComponent(student()));
     const badge = $("#dueBadge");
-    if (badge) badge.textContent = r.due.length ? "（" + r.due.length + "）" : "";
+    if (badge) badge.textContent = r.due.length || "";
   } catch (e) { /* badge is decorative */ }
 }
 
@@ -311,6 +338,7 @@ async function refreshDueBadge() {
   if (!location.hash || location.hash.startsWith("#/course")) {
     $("#view-course").classList.add("active");
     $('[data-nav="course"]').classList.add("active");
+    $('[data-nav="course"]').setAttribute("aria-current","page");
     refreshDueBadge();
     refreshNodes();
   } else route();

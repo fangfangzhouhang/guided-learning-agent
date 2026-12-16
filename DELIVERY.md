@@ -33,6 +33,14 @@
 
 保留原亮色，另设黑白灰深色。浏览器 localStorage 只记外观，禁用时退回当前页面内切换。深色用虚实边界、实心和空心工作点区分状态。默认亮色，不自动取操作系统外观。重新运行同基线命令输出 .venv/step6.json，65 passed，20.84 s，教学 8/8、离线 17/30，完整 JSON 相等。无头 Chrome 两种屏宽均跑完，覆盖刷新、选项与演算保留、问答/复习/画像、关键文字对比度抽查和横向溢出检查。截图见 [亮色](docs/screens/framework-1200.png)、[深色](docs/screens/framework-dark-1200.png)、[手机图解](docs/screens/sample-dark-390.png)。截图是脚本操作结果，未经真人验收。
 
+## 7　追加减字、页面跳转和独立审美复核
+
+独立审美代理使用 product-design:audit 和新安装的 frontend-design、web-design-guidelines，先看旧版，再复查新版和修复图。具体意见、参考页面、改前与改后截图在[界面评审](docs/ui-review.md)。从学生视角把「接着学」「看依据」「处理疑问」分到不同层。课程只留一个主操作，目录按站展开，图标指向子点、先修、排期与画像。课堂收起自评和推导，手机分图切换，桌面并排联动。疑问仓一次只显示一道复现，饱和失真题交卷后才显示削平波形。
+
+- 迭代中网页脚本发现亮色背景偏离原值，已还原 #f4f7f4。第二轮审美复核发现例题底栏遮挡风险、复现后标题裁切、封面波形贴字、参数断行和灰阶选择不明显。改后代理检查五图，四组问题均已解决。又将 320 像素的状态换到第二行，信息键与标题同行，新增位置断言。
+- 第 7 步最终 `python -m pytest -q --tb=short` → 65 passed，21.48 s。`python evals/run_evals.py --json .venv/step7.json` → 8/8、17/30，完整 JSON 与第 0 步一致。所有静态 JS 经 node --check。浏览器命令同第 4 步，1200、390、320 px 三个临时学生均跑通，退出 0。移动视口高 960 px，另有增高视口的题卡局部截图，保留真实底栏整屏作为可见性证据。
+- 更新了本分支新增的浏览器剧本。原「再练本站」「开始第一题」改由首页推荐入口直接进题，先修和标记改为先展开再操作。保留对答题、演算、排期、跨页、对比度、无溢出及切换不丢输入的检查，增加目录开合、图切换、对勾、参数整行、复现前无波形、答后可见、回列表次数和窄屏按钮边界。基线 tests/ 下所有原测试保持原样。三轮视觉检查均为代理审阅，未替代真人试用。
+
 ## 复跑
 
 推荐在干净检出和独立环境执行，不使用工作数据库。下面是一套足够跑离线测试和演示的最小依赖。真实模型另按 requirements.txt 和 docs/rag.md 安装。Windows 激活虚拟环境可用 .venv\Scripts\Activate.ps1。
@@ -59,6 +67,7 @@ python -m uvicorn app.main:app
 |疑问不沉底，复现用现有练习|replay.py、review.schedule|test_replay.py 验证同点多来源、时钟边界、换题、令牌和重复序列。test_framework.py 验证学过工作区后首次给 dis_g2 波形应用，再遇旧题明确标注重放|
 |例题、图、练习、独测、入仓和复现联通|static/example.js、app/tutor.py、static/replay.js|tests/test_example.py 与 tools/smoke_browser.py 同步验证供流上限、隐藏要点、标记、作答和排期|
 |框架状态有出处，主题不影响学习|tutor.framework、static/framework.js、static/theme.*|test_framework.py 逐子点对照 SQLite。tools/smoke_browser.py 两种屏宽实走并核对颜色、切换前后的输入与回跳|
+|低密度导航、图解和复现结果|static/icons.js、style.css、app.js、example.js、replay.js|docs/ui-review.md 逐条比对，tools/smoke_browser.py 核验三种视口下实际点击与位置|
 
 ## 限制与后续
 
@@ -78,10 +87,10 @@ e86f32d419b3c5bd545b0773686a2d04b7f556e977aecb437b342abd9b2f7e58  .env.example
 6445a43ccf9ddee18e7dfd2374245d3262864fc1bb7df226797afd5d65410eff  .github/workflows/ci.yml
 5f7028d8d467705f04cb4899244578d751de721e4248c616578f588c0a45e3b2  .gitignore
 57df3efc323681f4246803c6368092ac1ed00db72e2577da36d55dbf81b05829  CONTRIBUTING.md
-c9d9f246a92491b78061ddce5c9c9a19be8f2a055546d9de0ea4365f777d73c0  DELIVERY.md
+ec6b97eb48e869c0cd11e71fc0f4378e3b6ea0e3e7e412435d42a9686d603660  DELIVERY.md
 d8bbcb34c065652135ef6855da4b498d4d7e3d537b139fb468459b795bf491ec  Dockerfile
 18b30e4aa80beefe5d479991b2a00f22c6a4b6664efd3e9fcdf875941dada94f  LICENSE
-f1a48c4024b47afb32ed7effd0f397d15915e2abc2c465ca8f12044f74d9398e  README.md
+ab9846548c54eb112f08130c758aeb472c7dea1c90a6cef332ba0a4a923d2e87  README.md
 e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855  app/__init__.py
 f2e62646af9142b77dad3ef6110f2e3855778d5aff0b79dd383250fdb8bd0ba3  app/elo.py
 8a4d73eb78a3afdcd4e4caca9c3e8c7d0a4a393eb5b7284a2566e188f09c0644  app/evidence.py
@@ -101,16 +110,26 @@ e3dc3212076fe0502c83d65445e7c9eb9f666c7e5b0fb1e39a86e66ab62b4e28  app/tutor.py
 1ec55e3b13b7cf9bf16319213dd1516bb4d762d35abd63e445e5a0983a9dd8cd  docs/bjt-materials.md
 824575a44e42823b7cd19b3e281a664704de5efd617f4ff5072b0dd13129a907  docs/design-subknowledge.md
 faa07ff92ea1587a17cc40de49892cceb8cfa14551647e9156ff257e70495887  docs/evals.md
-199a0d95738a0098c696f26cf31c2f8baab0067053965f882fb8c6ef8322c43a  docs/handoff.md
+f473e00696a8965b2c7a92d40edf1f049853593d14cb55e562788bd50b17755d  docs/handoff.md
 4fe2ded3e988953b563d7c146d0cec398b40153ddcdc754fda156abb6f3fd5fd  docs/implementation-plan.md
 98b07838182a3309902c94f557cfaa12fca1179b5ba8096aa079315675abc8bf  docs/learning-path.md
 fba86b52435b9c5e7c667b8855af53ceac74726d90088a0955391f8a0cf20927  docs/rag.md
 7550f7cb09fd0953fcff89a49307bc6d066c02af4f91839b51603aa153faa55c  docs/roadmap-opensource.md
 c21130f56394523352ceec1907808bba2c96fb9885eea2995a79362f25e7de93  docs/roadmap-v2.md
-ba0eb4ac3f07c3b41fe716c48fc45174776589ed6fa08388f17a146807627cbe  docs/screens/framework-1200.png
-d4a921da80fe66bda50e0b31ea0462255135bc7f5f5dd2cc0ad36cf8525da4af  docs/screens/framework-dark-1200.png
-52efec1d218da22b04e0858597a6894ba2217464820957d622bf734972e0ba65  docs/screens/sample-390.png
-d83737dc7726aee80c0a458660c8d23b0b9a98a04a6b0033a35059f87a18cb03  docs/screens/sample-dark-390.png
+ba0eb4ac3f07c3b41fe716c48fc45174776589ed6fa08388f17a146807627cbe  docs/screens/before-1200.png
+d83737dc7726aee80c0a458660c8d23b0b9a98a04a6b0033a35059f87a18cb03  docs/screens/before-sample-dark-390.png
+81711cc19c14a2bd2694a23eb14fd79805f08907f6375ce61f8faea2725a4464  docs/screens/circuit-dark-390.png
+2f3c73f07dc26564cd3a61cb1eef9d7140f3ed74028fcd12570551d60ad703af  docs/screens/doubts-dark-390.png
+0b3ea227c6280278a774b93ccaafafcbd81f2ae8b24ccb4eca349b0e4ab12186  docs/screens/framework-1200.png
+666bcc113610605deff043861a8e85f105e9b51cc8afc96c8ffeff5ab3e43c51  docs/screens/framework-dark-1200.png
+c76e27cf5ef0ce24c0f66b51d3bbfbded01868917c121479e965b5d6041dcd95  docs/screens/framework-dark-320.png
+6fbc0fbc8834a91cabea343daefb3b4988de26a0b6c97677db1bd38142ab09cc  docs/screens/framework-dark-390.png
+8a66c418eb7c1508d0a516ea8898f298a630685b3c1a852daf52fc03ef953cee  docs/screens/practice-dark-390.png
+a0c12cdcd31a7c4e612ed05ccfe82e50f8f6f114a88717e14687774fefd10e7a  docs/screens/sample-390.png
+407963c6c011c4b324cbda1364c51441e576af4835bae90255dc2880dfd8e0a7  docs/screens/sample-dark-390.png
+8587c46b666e67beaa057f3455a049eef3cdefdc2acc4a7a7825e03df0d0ee37  docs/screens/study-dark-390.png
+b2ca0538014112e7d16f82d1d63166c083fe35ccbe26166b1cfb14323b750518  docs/screens/warehouse-dark-390.png
+55389ddf569a020e76cbb88a9d3b03d5f8c1ad54e5bed756f3dc9a8b9316b03f  docs/ui-review.md
 81889238dc3fd329f7f1a9f768ff395017d76d8da493c7d327aff212abdc7fa3  evals/baseline-f9c2707-offline.json
 253fb0100824658a75edc82d5c57faa42368581857ada5d0795faeb6b1ade4c6  evals/golden_explanations.json
 e0d862248c92bf46c09c7fb35d35458fd32d3747fe41ed1febd63a3e65e08892  evals/rag_cases.json
@@ -118,13 +137,14 @@ ab98fd85a188d66f6c563fcdb9ba04811f53393d7685b013cfad388062ef0d72  evals/report.j
 e6ad2797364bef8db675b1af05004a135715c3d08c4b1670745fc81c68df9eb4  evals/run_evals.py
 c6493e5acdc1b4b86fdd240439e49ac4bf7021434c0e10dddc253f8fe899d934  evals/teaching_cases.json
 0d96ccba9e06096a12e3ae1dde407769dbe77ce18228bc67fb070da84d348e4a  requirements.txt
-877f10a9b0d53d118adeb99ed7691cc23bf380c1e46a6fde613385cb489f8977  static/app.js
-b04a2fe173840c62a2d3f4c922062df9482187c9558792988295bd1345c39bec  static/example.js
-277e105fe656f4cb748f8d575c7773c909528ebef950fb9c4489d162e446d747  static/framework.js
-45d5becfd52d0df3a95c0084d1e8344e06c80a4ed38b11014f6472178e345c13  static/index.html
-2e505b2783e9116c9a6c95af60e3fd4fbc2b72cb43c128975180b9bd9a3b81f5  static/replay.js
-dd5521e6e6287840bb1d2d277b17039df8b6e2a5437979b87c9266d41029814c  static/style.css
-4e651f1a68677a6fdecb053ac88fa8f65dc7f6047ee8f61d67c3fe26ea594f6f  static/theme.css
+fa7edb2e4fbe9bef904b564e420832be77fbd7f368707fb2485da518fcc58524  static/app.js
+cc06ed6151c65b33f78725af80bf4a58cb77e92eb5d4d47e6371368075712a5f  static/example.js
+9f6dd8fec4a9c66ff8ea316f1398c2de3ceb34b42f7843507d48b88d72ccbdb0  static/framework.js
+8b04818a9a6df117448a6f1f2f16d8bf49ea113568fd50a8ac394b14311a7bba  static/icons.js
+b90eab67f1aed4ac0f2b3129ed85018e933b3b94749a5d14fbf7d545f5870f56  static/index.html
+91d6d56631062e793917d2b775f87a7366141a35a21b8d685b48047d52f35839  static/replay.js
+80d9c325a8f79582855f1986e95ba34149a6e4eb30708550edc9dabff8d4d590  static/style.css
+5711dc3eb286c595919f3aa68cce733cd6485edf4756227e25e123c5d253a982  static/theme.css
 4ea9375569fe6220a7a7ecbac834ef29b8babc473e12d75ca8870450161d6e8f  static/theme.js
 0b756317c233a1cc4a3a4b57873350ea58cf68e311c64e560f33710da56884f6  tests/test_draft_items.py
 f77136d99bd4b1df2b475f703f3c8dcd6dae247ee69e88d026345f86ab343ec0  tests/test_elo.py
@@ -142,5 +162,5 @@ cb0d6df570e917b2e0ac47f1a3ba014a81664b0b70fec962d1111974af365f9c  tests/test_tut
 b2ee2909834bf23ad3c0f6ee6915583616c31a8ec5a06fe960b5a2dac12e9638  tools/build_rag.py
 92fd167cef2ca1b019f87db07010d8153c37fd07d038da28067dc94d8d3aa775  tools/check_delivery.py
 4bec2f3b7f902b3557d0386c94e7e76eb118e319f4c350b0967bd8328756c4b7  tools/draft_items.py
-55b976eedf459b53d800128edeae88acce1b88769b10301ed4b76a5181ff5212  tools/smoke_browser.py
+0dc856074303d10560d8367ef3fd4f644d2374f126c1f664849653b5bdad70fe  tools/smoke_browser.py
 ```

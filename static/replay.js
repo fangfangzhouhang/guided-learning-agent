@@ -12,7 +12,7 @@ async function refreshNodes() {
   if (student() !== who) return null;
   nodeCatalog = data.nodes;
   const count = data.cards.filter(c => c.ready).length;
-  $("#nodeBadge").textContent = count ? " · " + count : "";
+  $("#nodeBadge").textContent = count || "";
   return data;
 }
 
@@ -52,7 +52,7 @@ function studyMark(q) {
   box.replaceChildren();
   if (!q?.node_id) return;
   const fold = document.createElement("details");
-  fold.innerHTML = "<summary>＋ 标为有疑问、怕忘、易错或关键</summary><div></div>";
+  fold.innerHTML = "<summary>记入疑问仓</summary><div></div>";
   box.append(fold);
   fold.ontoggle = () => {
     if (fold.open) markForm(fold.querySelector("div"), q.node_id, q.id);
@@ -61,7 +61,7 @@ function studyMark(q) {
 
 async function populateChat() {
   await refreshNodes();
-  $("#chatTarget").innerHTML = '<option value="">自动识别，歧义时手动选择</option>' + nodeOptions();
+  $("#chatTarget").innerHTML = '<option value="">自动识别子点</option>' + nodeOptions();
 }
 
 function offerCapture(text) {
@@ -71,8 +71,16 @@ function offerCapture(text) {
   $("#chatlog").scrollTop = 1e9;
 }
 
+function showReplay(form) {
+  $("#doubtList").hidden = $("#markButton").hidden = Boolean(form);
+  $("#newMark").hidden = true;
+  $("#markButton").setAttribute("aria-expanded", "false");
+  $("#replayBody").replaceChildren(...(form ? [form] : []));
+  window.scrollTo(0, 0);
+}
+
 async function loadDoubts() {
-  $("#replayBody").replaceChildren();
+  showReplay(null);
   $("#doubtList").replaceChildren();
   const data = await refreshNodes();
   if (!data) return;
@@ -83,7 +91,7 @@ async function loadDoubts() {
 function renderCards(data) {
   const list = $("#doubtList");
   const due = data.cards.filter(c => c.ready).length;
-  list.innerHTML = `<h2>到期 ${due} · 已排期 ${data.cards.length} <small>${esc(data.scheduler)}</small></h2>`;
+  list.innerHTML = `<h2>${due} 项到期　·　${data.cards.length} 项排期</h2>`;
   if (!data.cards.length) list.innerHTML += '<p class="empty">还没有排期。在这里记录疑问，或从一节课开始。</p>';
   for (const c of data.cards) {
     const card = document.createElement("article");
@@ -94,8 +102,8 @@ function renderCards(data) {
       ${esc(n.note)}</li>`).join("");
     card.innerHTML = `<div class="cardTop"><span class="chip ${c.ready ? "review" : ""}">${c.ready ? "到期" : "下次"} ${when(c.due)}</span>
       <small>已复现 ${c.attempts} 次</small></div>
-      <a href="#/course/${c.node_id}">现电</a> / <a href="#/study/${c.concept_id}/${c.node_id}">${esc(c.concept_title)}</a>
       <h3>${esc(c.title)}</h3>
+      <a href="#/course/${c.node_id}">${icon("course",16)}　${esc(c.concept_title)}</a>
       ${entries ? `<details><summary>${c.notes.length} 条记录 · ${esc(c.notes[0].note || markLabels[c.notes[0].reason])}</summary><ul>${entries}</ul></details>` : '<p>课后巩固</p>'}
       <button class="btn ${c.ready ? "" : "ghost"}">${c.ready ? "现在复现" : "提前练习"} →</button>`;
     card.querySelector("button").onclick = () => takeReplay(c.node_id);
@@ -104,10 +112,28 @@ function renderCards(data) {
   if (!$("#replayBody").childElementCount) list.querySelector(".located")?.scrollIntoView({block:"center"});
 }
 
+// Show the saturation limit only after the learner commits the transfer answer.
+function clippingPlot() {
+  function trace(limit) {
+    return Array.from({length: 241}, (_, x) => {
+      const y = 68 - 42 * Math.sin(Math.PI * x / 60);
+      return (x ? "L" : "M") + (x + 30) + " " + limit(y).toFixed(2);
+    }).join("");
+  }
+  return `<svg class="clipWave" viewBox="0 0 300 140" role="img"
+    aria-label="共射输出波形。虚线是未削平的理想输出，实线是饱和时底部被削平的波形">
+    <text x="12" y="19">输出电压</text>
+    <path d="M24 68H280" stroke="var(--edge)" fill="none"/>
+    <path d="${trace(y => y)}" fill="none" stroke="var(--muted)" stroke-dasharray="3 4" stroke-width="1.6"/>
+    <path d="${trace(y => Math.min(y, 90))}" fill="none" stroke="currentColor" stroke-width="2.8"/>
+    <text x="150" y="130" text-anchor="middle">饱和时的输出下限</text>
+  </svg>`;
+}
+
 async function takeReplay(node_id) {
-  const who = student(), box = $("#replayBody");
+  const who = student();
   const r = await post("/api/replays", {student: who, node_id});
-  if (who !== student()) return;
+  if (who !== student() || !$("#view-doubts").classList.contains("active")) return;
   const q = r.question;
   const form = document.createElement("form");
   form.className = "qcard";
@@ -117,9 +143,9 @@ async function takeReplay(node_id) {
     '<textarea name="explain" class="txtin" required placeholder="写下推导过程"></textarea>';
   form.innerHTML = `<a href="#/course/${r.node_id}">现电</a> / ${esc(r.concept_title)} / ${esc(r.title)}
     <h3>${r.kind === "repeat" ? "原题巩固 · " + esc(r.application) : r.kind === "transfer" ? "关联应用 · " + esc(r.application) : "原理应用"}</h3>
-    <div class="prompt">${esc(q.context)} ${esc(q.prompt)}</div>${inputs}
+    <div class="prompt">${promptText(q.context)} ${promptText(q.prompt)}</div>${inputs}
     <button class="btn">提交复现</button> <button type="button" class="btn ghost">稍后练</button><output></output>`;
-  form.querySelector('[type="button"]').onclick = () => box.replaceChildren();
+  form.querySelector('[type="button"]').onclick = () => showReplay(null);
   form.onsubmit = async e => {
     e.preventDefault();
     if (who !== student()) return;
@@ -133,13 +159,18 @@ async function takeReplay(node_id) {
       const d = await post("/api/replays/" + r.token + "/answer", body);
       if (student() !== who || !form.isConnected) return;
       form.innerHTML = `<h3>${d.correct ? "答对了" : "回看这一步"} · ${esc(d.title)}</h3>
+        ${q.id === "dis_g2" ? clippingPlot() : ""}
         <p>${esc(d.explanation)}</p><p>已重新排期 · ${when(d.due)}。复现不计入掌握。</p>
         <button type="button" class="btn">回到疑问仓</button>`;
-      form.querySelector("button").onclick = () => box.replaceChildren();
+      form.querySelector("button").onclick = () => showReplay(null);
+      if ($("#view-doubts").classList.contains("active")) window.scrollTo(0, 0);
       const data = await refreshNodes();
       if (data) renderCards(data);
-    } catch { btn.disabled = false; form.querySelector("output").textContent = "提交失败，请检查答案或刷新后重试。"; }
+    } catch {
+      if (!btn.isConnected) return;
+      btn.disabled = false;
+      form.querySelector("output").textContent = "提交失败，请检查答案或刷新后重试。";
+    }
   };
-  box.replaceChildren(form);
-  box.scrollIntoView({block: "start"});
+  showReplay(form);
 }

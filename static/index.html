@@ -9,43 +9,48 @@
 <link rel="stylesheet" href="/static/theme.css">
 </head>
 <body>
+<a class="skip" href="#main" onclick="document.getElementById('main').focus();return false">跳到学习内容</a>
 <header class="topbar">
   <div class="topbar-in">
-    <div class="logo">🧭 引导学习 Agent<small>现代电子技术与系统 · 三极管放大电路</small></div>
-    <span class="statuspill" id="statusPill">AI 老师：检测中…</span>
-    <nav class="mainnav">
-      <a href="#/course" data-nav="course">课程</a>
-      <a href="#/chat" data-nav="chat">问老师</a>
-      <a href="#/doubts" data-nav="doubts">疑问仓<span id="nodeBadge"></span></a>
-      <a href="#/review" data-nav="review">复习<span id="dueBadge"></span></a>
-      <a href="#/profile" data-nav="profile">我的画像</a>
+    <a class="logo" href="#/course"><span data-icon="brand"></span>引导学习</a>
+    <nav class="mainnav" aria-label="主导航">
+      <a href="#/course" data-nav="course"><i data-icon="course"></i>课程</a>
+      <a href="#/chat" data-nav="chat"><i data-icon="chat"></i>问老师</a>
+      <a href="#/doubts" data-nav="doubts"><i data-icon="doubts"></i>疑问仓<span id="nodeBadge"></span></a>
+      <a href="#/review" data-nav="review"><i data-icon="review"></i>复习<span id="dueBadge"></span></a>
+      <a href="#/profile" data-nav="profile"><i data-icon="profile"></i>画像</a>
     </nav>
-  </div>
-  <div class="namebar">
-    <span>我叫</span><input id="student" value="ark" maxlength="40">
-    <span class="name-help">换个名字即可切换学习记录，进度保存在这台服务器上。</span>
+    <div class="utilities">
     <div class="theme-picker" role="group" aria-label="外观模式">
-      <button type="button" data-palette="light" aria-pressed="true">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>亮色
+      <button type="button" data-palette="light" aria-pressed="true" aria-label="亮色" title="亮色">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4"/><path d="M12 2v2m0 16v2M2 12h2m16 0h2M5 5l1.5 1.5m11 11L19 19M5 19l1.5-1.5m11-11L19 5"/></svg>
       </button>
-      <button type="button" data-palette="dark" aria-pressed="false">
-        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.6 14.4A9 9 0 0 1 9.6 3.4a9 9 0 1 0 11 11Z"/></svg>深色
+      <button type="button" data-palette="dark" aria-pressed="false" aria-label="深色" title="深色">
+        <svg aria-hidden="true" viewBox="0 0 24 24"><path d="M20.6 14.4A9 9 0 0 1 9.6 3.4a9 9 0 1 0 11 11Z"/></svg>
       </button>
+    </div>
+      <details class="account">
+        <summary aria-label="学习档案与切换学生"><span id="avatar">A</span><i data-icon="down"></i></summary>
+        <div class="namebar">
+          <label for="student">学生名</label>
+          <input id="student" name="student" value="ark" maxlength="40" autocomplete="off" spellcheck="false">
+          <small>改名后切换到对应的本地学习记录。</small>
+          <button class="btn" type="button" id="saveName">完成</button>
+        </div>
+      </details>
     </div>
   </div>
 </header>
 
-<main>
-  <!-- 课程页 -->
+<main tabindex="-1" id="main">
   <section class="view" id="view-course">
-    <div class="hero">
-      <h1 id="courseTitle">三极管放大电路</h1>
-      <p>每站包含两个子点。点击名称，优先练习相关步骤。整站测验和子点证据分开记录，待补证表示还缺有效的独立首答。</p>
-      <div class="bar"><i id="courseBar" style="width:0%"></i></div>
-      <div class="bar-meta" id="courseBarMeta">正在读取进度…</div>
+    <div class="courseHeading">
+      <div><div class="eyeline">现代电子技术与系统</div><h1 id="courseTitle">三极管放大电路</h1></div>
+      <a class="progressLink" href="#/profile"><span class="progressRing" id="courseBar"></span><span id="courseBarMeta"></span></a>
     </div>
-    <div class="nexttip" id="dueBanner" style="display:none"></div>
-    <div class="nexttip" id="nextTip" style="display:none"></div>
+    <div id="nextTip"></div>
+    <div id="dueBanner" hidden></div>
+    <div class="sectionTitle"><h2>课程目录</h2><button id="expandAll" aria-expanded="false" type="button">全部展开</button></div>
     <div class="concept-grid" id="conceptGrid"></div>
   </section>
 
@@ -67,39 +72,42 @@
 
   <!-- 问老师页 -->
   <section class="view" id="view-chat">
+    <div class="sectionTitle"><h1>问老师</h1><span class="statuspill" id="statusPill">检测中…</span></div>
     <div class="diag" id="chatDiag" style="display:none"></div>
-    <label class="chatTarget">将问题记到 <select id="chatTarget"></select></label>
+
     <div class="chatwrap">
       <div class="chatlog" id="chatlog"></div>
+      <label class="chatTarget"><i data-icon="doubts"></i>记入 <select id="chatTarget"></select></label>
       <div class="chatbar">
-        <input id="chatin" placeholder="有问题直接问，比如：为什么 Re 能稳定工作点？">
-        <button class="btn" id="chatsend">发送</button>
+        <input id="chatin" aria-label="向老师提问" autocomplete="off" placeholder="例如，为什么 Re 能稳定工作点？">
+        <button class="btn" id="chatsend" aria-label="发送问题"><i data-icon="send"></i></button>
       </div>
     </div>
   </section>
 
   <section class="view" id="view-doubts">
-    <div class="hero"><h1>疑问仓</h1><p>记下现在的疑问，换个情境再试一次。复现只调整下次练习时间，掌握仍由独立测验判定。</p></div>
-    <div id="newMark"></div>
+    <div class="sectionTitle"><h1>疑问仓</h1>
+      <button class="btn" id="markButton" aria-expanded="false" aria-controls="newMark"><i data-icon="plus"></i>记一条</button></div>
+    <div id="newMark" hidden></div>
     <div id="replayBody" aria-live="polite"></div>
     <div id="doubtList"></div>
   </section>
 
   <!-- 复习页 -->
   <section class="view" id="view-review">
-    <div class="hero"><h1>间隔复习</h1>
-      <p>这里安排整站复习。重做旧题可以练习，但不会产生新的独立证据。子点练习另排在疑问仓。</p></div>
-    <div class="nexttip"><a href="#/doubts">查看子点复现和疑问仓 →</a></div>
+    <div class="sectionTitle"><h1>间隔复习</h1><a href="#/doubts">复现子点 <i data-icon="next"></i></a></div>
+    <p class="muted">整站复习只作巩固。独立掌握需要未见过的测验题。</p>
     <div id="reviewBody"><p class="empty">正在读取…</p></div>
   </section>
 
   <!-- 我的画像页 -->
   <section class="view" id="view-profile">
+    <h1>学习画像</h1>
     <div id="profileBody"><p class="empty">正在读取…</p></div>
   </section>
 </main>
 
-<footer>教学决策全部由可解释的规则引擎完成并留痕；大模型只在自由提问和开放题判读时参与。学习记录仅保存在本地服务器。</footer>
+<script src="/static/icons.js"></script>
 <script src="/static/framework.js"></script>
 <script src="/static/example.js"></script>
 <script src="/static/replay.js"></script>

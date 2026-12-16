@@ -28,11 +28,11 @@
 
 ## 子知识点教学分支
 
-从 [NPN 工作区样板](http://127.0.0.1:8000/#/study/bjt_basics/region) 开始。用滑块把基流逐渐增大，观察集电极电流在负载线上的变化。选择怕忘、易错、有疑问或关键，之后到「疑问仓」完成另一道应用题。右上角的亮色 / 深色开关只改变网页显示，浏览器会记住选择。
+点右上角头像切换学习记录。课程目录按站展开，点信息图标看先修与证据。可从 [NPN 工作区样板](http://127.0.0.1:8000/#/study/bjt_basics/region) 开始。用滑块把基流逐渐增大，观察集电极电流在负载线上的变化。选择怕忘、易错、有疑问或关键，之后到「疑问仓」完成另一道应用题。右上角的亮色 / 深色开关只改变网页显示，浏览器会记住选择。
 
 课程页分开显示 7 站测验与 14 个子点。现有题库支持其中 7 个子点独立判定，其余明确显示缺证。请先阅读[交接](docs/handoff.md)、[教学设计](docs/design-subknowledge.md)和[验收记录](DELIVERY.md)。
 
-[亮色课程](docs/screens/framework-1200.png) · [深色课程](docs/screens/framework-dark-1200.png) · [手机图解](docs/screens/sample-dark-390.png)
+[界面改版与独立评审](docs/ui-review.md) · [亮色课程](docs/screens/framework-1200.png) · [深色课程](docs/screens/framework-dark-1200.png) · [手机图解](docs/screens/sample-dark-390.png)
 
 ## 快速开始
 

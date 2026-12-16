@@ -35,6 +35,27 @@ def palette(page, theme):
     assert page.locator('.theme-picker [aria-pressed="true"]').count() == 1
 
 
+def visible_above_nav(page, selector):
+    # Confirm the whole target is between the persistent bars at the real viewport.
+    bounds = page.locator(selector).evaluate("""el => {
+        const box = el.getBoundingClientRect();
+        const top = document.querySelector(".topbar").getBoundingClientRect().bottom;
+        const bottom = document.querySelector(".mainnav").getBoundingClientRect().top;
+        return [top, box.top, box.bottom, bottom];
+    }""")
+    assert bounds == sorted(bounds), (selector, bounds)
+
+
+def capture_sample(page, width, out, theme):
+    if not out:
+        return
+    # An element screenshot of a tall card can include a sticky bar midway through.
+    # Keep both bars in place. The normal end-of-page viewport is checked separately.
+    page.set_viewport_size({"width": width, "height": 1450})
+    page.locator("#qcard").screenshot(path=str(out / f"sample-{theme}-{width}.png"))
+    page.set_viewport_size({"width": width, "height": 960})
+
+
 def walk(page, base, width, out):
     errors = []
     page.on("pageerror", lambda exc: errors.append(str(exc)))
@@ -49,21 +70,46 @@ def walk(page, base, width, out):
     page.reload(wait_until="networkidle")
     assert page.get_attribute("html", "data-theme") == "dark"
     assert page.locator("body").evaluate("el => getComputedStyle(el).backgroundColor") == "rgb(16, 16, 16)"
-    for selector in (".nodeLink", ".station .btn", ".btn.ghost", ".branch small",
-                     "#student", ".nexttip", ".theme-picker [aria-pressed=true]"):
+    page.click(".account summary")
+    for selector in (".nodeLink", ".stationName", ".nodeStatus", "#beginBtn",
+                     "#student", "#expandAll", ".theme-picker [aria-pressed=true]"):
         check_contrast(page, selector)
     page.fill("#student", f"smoke-{width}")
     page.locator("#student").blur()
     page.wait_for_load_state("networkidle")
-    page.locator(".concept-card button").first.click()
+    page.click("#saveName")
+    page.locator("#group-bjt_basics").wait_for()
+    assert page.locator(".group:visible").count() == 1
+    page.click("#expandAll")
+    assert page.locator(".group:visible").count() == 7
+    page.click("#expandAll")
+    assert page.locator(".group:visible").count() == 0
+    page.locator(".station").first.click()
+    page.click("#branch-current .infoBtn")
+    page.locator("#proof-current").wait_for()
+    if out:
+        page.screenshot(path=str(out / f"catalog-dark-{width}.png"))
     page.click("#beginBtn")
     page.locator(".opt").filter(has_text="1mA").first.click()
     check_contrast(page, ".opt.sel")
+    assert page.locator('.opt[aria-pressed="true"] .icon').is_visible()
+    assert page.locator(".parameter").filter(has_text="β").evaluate("el => el.getClientRects().length") == 1
     palette(page, "light")
     assert page.locator(".opt.sel").count() == 1
     palette(page, "dark")
+    if out:
+        page.screenshot(path=str(out / f"study-dark-{width}.png"))
     page.click("#submitBtn")
     page.click("#nextBtn")
+    if width <= 600:
+        assert page.locator(".labPlot svg").first.is_visible()
+        page.click('[data-plot="line"]')
+        assert page.locator(".labPlot svg").last.is_visible()
+        page.click('[data-plot="circuit"]')
+        if out:
+            page.screenshot(path=str(out / f"circuit-dark-{width}.png"))
+    else:
+        assert page.locator(".labPlot svg:visible").count() == 2
     page.click("#predictBtn")
     page.click("#limit")
     assert page.inner_text("#collector") == "3.00 mA"
@@ -74,12 +120,16 @@ def walk(page, base, width, out):
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     check_contrast(page, "#collector")
     assert page.locator("#labDot").evaluate("el => getComputedStyle(el).stroke") == "rgb(255, 255, 255)"
-    if out:
-        page.locator("#qcard").screenshot(path=str(out / f"sample-dark-{width}.png"))
+    assert page.locator(".labPlot svg").last.is_visible()
+    capture_sample(page, width, out, "dark")
+    if width <= 600:
+        page.evaluate("window.scrollTo(0, document.body.scrollHeight)")
+        visible_above_nav(page, "#practiceBtn")
+        if out:
+            page.screenshot(path=str(out / f"practice-dark-{width}.png"))
     palette(page, "light")
     assert page.input_value("#drive") == "60"
-    if out:
-        page.locator("#qcard").screenshot(path=str(out / f"sample-{width}.png"))
+    capture_sample(page, width, out, "light")
     page.click("#practiceBtn")
     page.click("#studyMark summary")
     page.select_option("#studyMark select[name=reason]", "forget")
@@ -105,15 +155,36 @@ def walk(page, base, width, out):
     page.click("#submitBtn")
     page.locator(".nodeResult").filter(has_text="独立证据").wait_for()
     page.click('[data-nav="doubts"]')
+    page.click("#markButton")
     check_contrast(page, "#newMark select")
-    page.locator(".doubt").filter(has_text="为什么会受限").locator("button").click()
+    page.click("#markButton")
+    assert page.locator("#newMark").is_hidden()
+    replay = page.locator(".doubt").filter(has_text="为什么会受限").locator("button")
+    replay.wait_for()
+    if out:
+        page.screenshot(path=str(out / f"warehouse-dark-{width}.png"))
+    replay.click()
+    page.locator("#doubtList").wait_for(state="hidden")
     page.locator("#replayBody h3").filter(has_text="关联应用").wait_for()
+    assert not page.locator(".clipWave").count()
     page.locator("#replayBody label.opt").filter(has_text="底部").first.click()
     page.click("#replayBody button.btn:not(.ghost)")
     page.locator("#replayBody").filter(has_text="已重新排期").wait_for()
+    assert page.locator(".clipWave").is_visible()
+    if width <= 600:
+        visible_above_nav(page, "#view-doubts h1")
+        visible_above_nav(page, "#replayBody button")
+    if out:
+        page.screenshot(path=str(out / f"doubts-dark-{width}.png"))
+    page.click("#replayBody button")
+    page.locator("#doubtList").filter(has_text="已复现 1 次").wait_for()
     page.click('[data-nav="course"]')
     page.locator('#branch-region[data-status="mastered"] .flag').wait_for()
     assert page.locator(".branch").count() == 14
+    assert page.locator("#branch-region").evaluate("""el => {
+        const box = s => el.querySelector(s).getBoundingClientRect();
+        return Math.abs(box('.nodeLink').top - box('.infoBtn').top) < 10;
+    }""")
     assert page.locator('#branch-current[data-status="hold"]').count() == 1
     assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     page.wait_for_timeout(220)
@@ -122,6 +193,7 @@ def walk(page, base, width, out):
     palette(page, "light")
     if out:
         page.screenshot(path=str(out / f"framework-{width}.png"))
+    page.click("#branch-current .infoBtn")
     page.click("#branch-current small a")
     page.locator("#branch-region.located").wait_for()
     page.click("#branch-region .flag")
@@ -131,6 +203,8 @@ def walk(page, base, width, out):
                           ("profile", "#profileBody .pcard h3")]:
         page.click(f'[data-nav="{tab}"]')
         page.locator(selector).first.wait_for()
+        if out:
+            page.screenshot(path=str(out / f"{tab}-dark-{width}.png"))
         check_contrast(page, selector)
         assert page.evaluate("document.documentElement.scrollWidth <= innerWidth")
     palette(page, "light")
@@ -163,7 +237,7 @@ def main():
             assert server.started
             with sync_playwright() as pw:
                 browser = pw.chromium.launch(channel=args.channel, headless=True)
-                for width in (1200, 390):
+                for width in (1200, 390, 320):
                     page = browser.new_page()
                     walk(page, f"http://127.0.0.1:{sock.getsockname()[1]}", width, args.out)
                     page.close()

@@ -6,6 +6,9 @@ It never decides mastery by itself — that judgment belongs to tutor.py.
 """
 from __future__ import annotations
 
+from contextlib import closing, contextmanager
+from contextvars import ContextVar
+
 import json
 import sqlite3
 import time
@@ -15,16 +18,78 @@ from pathlib import Path
 DB_PATH = Path(__file__).resolve().parent.parent / "data.db"
 
 
-def _conn() -> sqlite3.Connection:
-    conn = sqlite3.connect(DB_PATH)
-    conn.row_factory = sqlite3.Row
-    return conn
+_active = ContextVar("connection", default=None)
+_database = ContextVar("request_database", default=None)
+
+
+@contextmanager
+def use_database(path: Path):
+    """Keep the selected guest database local to the request and its worker thread."""
+    if _active.get() is not None:
+        raise RuntimeError("Cannot switch databases inside a transaction")
+    token = _database.set(path)
+    try:
+        yield
+    finally:
+        _database.reset(token)
+
+
+@contextmanager
+def _conn():
+    if (db := _active.get()) is not None:
+        yield db
+        return
+    # sqlite3.Connection.__exit__ commits or rolls back but does not close.
+    with closing(sqlite3.connect(_database.get() or DB_PATH, timeout=15)) as conn, conn:
+        conn.row_factory = sqlite3.Row
+        yield conn
+
+
+@contextmanager
+def transaction():
+    """Group related writes, including nested storage calls, under one lock."""
+    if _active.get() is not None:
+        yield _active.get()
+        return
+    with _conn() as db:
+        db.execute("BEGIN IMMEDIATE")
+        token = _active.set(db)
+        try:
+            yield db
+        finally:
+            _active.reset(token)
 
 
 def init_db() -> None:
     with _conn() as conn:
         conn.executescript(
             """
+            CREATE TABLE IF NOT EXISTS reminders (
+                student TEXT PRIMARY KEY, enabled INTEGER NOT NULL, clock TEXT NOT NULL
+            );
+            CREATE TABLE IF NOT EXISTS migrations (name TEXT PRIMARY KEY);
+            CREATE TABLE IF NOT EXISTS item_exposure (
+                student TEXT, concept TEXT, qid TEXT, first_session TEXT, consumed INTEGER,
+                PRIMARY KEY(student,concept,qid)
+            );
+            CREATE TABLE IF NOT EXISTS node_state (
+                student TEXT, node TEXT, status TEXT, epoch INTEGER, evidence TEXT,
+                PRIMARY KEY(student,node)
+            );
+            CREATE TABLE IF NOT EXISTS node_cards (
+                student TEXT, node TEXT, due REAL NOT NULL, card TEXT NOT NULL DEFAULT '{}',
+                attempts INTEGER NOT NULL DEFAULT 0, last_qid TEXT, token TEXT UNIQUE, pending TEXT,
+                PRIMARY KEY(student,node)
+            );
+            CREATE TABLE IF NOT EXISTS doubts (
+                id INTEGER PRIMARY KEY, student TEXT, node TEXT, source TEXT, reason TEXT,
+                note TEXT, question_id TEXT, misconception TEXT, created_at REAL
+            );
+            CREATE INDEX IF NOT EXISTS doubts_by_student ON doubts(student,node,id);
+            CREATE TABLE IF NOT EXISTS replay_log (
+                token TEXT PRIMARY KEY, student TEXT, node TEXT, qid TEXT,
+                correct INTEGER, outcome TEXT, due REAL, created_at REAL, misconception TEXT
+            );
             CREATE TABLE IF NOT EXISTS sessions (
                 id TEXT PRIMARY KEY,
                 student TEXT NOT NULL,
@@ -41,6 +106,7 @@ def init_db() -> None:
                 payload TEXT NOT NULL,
                 created_at REAL NOT NULL
             );
+            CREATE INDEX IF NOT EXISTS by_session ON events(session_id,kind);
             CREATE TABLE IF NOT EXISTS mastery (
                 student TEXT NOT NULL,
                 concept_id TEXT NOT NULL,
@@ -73,12 +139,35 @@ def init_db() -> None:
             );
             """
         )
+        from . import memory, notebook
+        memory.install(conn)
+        notebook.install(conn)
         # Lightweight migrations for V0.1 databases.
         cols = {r["name"] for r in conn.execute("PRAGMA table_info(sessions)")}
         if "q_index" not in cols:
             conn.execute("ALTER TABLE sessions ADD COLUMN q_index INTEGER NOT NULL DEFAULT 0")
         if "weak" not in cols:
             conn.execute("ALTER TABLE sessions ADD COLUMN weak INTEGER NOT NULL DEFAULT 0")
+
+    from . import evidence, replay
+    with transaction() as db:
+        if db.execute("INSERT OR IGNORE INTO migrations VALUES ('nodes-v1')").rowcount:
+            evidence.backfill(db)
+        if db.execute("INSERT OR IGNORE INTO migrations VALUES ('doubts-v1')").rowcount:
+            replay.backfill(db)
+
+
+def node_states(student):
+    with _conn() as db:
+        return {r["node"]: {"status": r["status"], "epoch": r["epoch"],
+                            "evidence": json.loads(r["evidence"])}
+                for r in db.execute("SELECT * FROM node_state WHERE student=?", (student,))}
+
+
+def put_node(student, key, status, epoch, evidence):
+    with _conn() as db:
+        db.execute("INSERT OR REPLACE INTO node_state VALUES(?,?,?,?,?)",
+                   (student, key, status, epoch, json.dumps(evidence, ensure_ascii=False)))
 
 
 def get_rating(kind: str, entity_id: str) -> tuple[float, int]:
@@ -239,6 +328,10 @@ def misconception_counts(student: str) -> dict[str, int]:
         code = json.loads(r["payload"]).get("misconception")
         if code:
             counts[code] = counts.get(code, 0) + 1
+    with _conn() as conn:
+        for row in conn.execute("SELECT misconception FROM replay_log WHERE student=? "
+                                "AND misconception IS NOT NULL", (student,)):
+            counts[row[0]] = counts.get(row[0], 0) + 1
     return counts
 
 

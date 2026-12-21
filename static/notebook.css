@@ -1,0 +1,49 @@
+/* The notebook lives beside the queue; neither view replaces the other. */
+#doubtNotebook {margin:0 0 22px;overflow-wrap:anywhere}
+#doubtNotebook:empty {display:none}
+.nbHead,.nbTools,.nbFoot,.nbAction,.nbHead h2,.nbPage summary {display:flex;align-items:center;gap:8px}
+.nbHead,.nbTools {justify-content:space-between}
+.nbHead h2 {font-size:17px;font-weight:600}
+.nbHead h2 svg,.nbAction {color:var(--brand)}
+.nbAction,.nbDelete,.nbClose {min-height:44px;font-size:14px;line-height:1.6}
+.nbAction {text-align:left;gap:5px}
+.nbTools {flex-wrap:wrap;gap:0 12px}
+.nbPage {border-bottom:1px solid var(--line)}
+.nbPage summary {min-height:48px;padding:8px 0;line-height:1.6;list-style:none;font-weight:600}
+.nbPage summary::-webkit-details-marker {display:none}
+.nbPage summary svg {color:var(--muted)}
+.nbPage[open]>summary svg,.nbBlock[open]>summary svg {transform:rotate(90deg)}
+.nbPage summary span {flex:1;min-width:0}
+.nbPage summary small {white-space:nowrap;font-weight:400}
+.nbPage>p,.nbPage>.nbTools {margin-left:24px}
+.nbPage p,.nbBlock blockquote {white-space:pre-wrap;font-size:15px}
+.nbPage p {line-height:1.8;padding-block:3px}
+.nbBlock {margin:0 0 6px 24px;border-left:2px solid var(--edge);padding:0 14px}
+.nbBlock summary {font-weight:500;padding:6px 0;min-height:44px}
+.nbBlock blockquote {margin:6px 0;padding:8px 12px;color:var(--muted);background:var(--panel);border-radius:9px;font-size:14px}
+.nbEdit {margin-left:auto;color:var(--muted)}
+body:has(#notebookEditor[open]) {overflow:hidden}
+#notebookEditor {width:min(540px,calc(100% - 24px));max-width:none;max-height:90dvh;padding:0;
+  background:var(--card);border:1px solid var(--line);border-radius:20px;box-shadow:var(--shadow);color:var(--ink)}
+#notebookEditor::backdrop {background:#0006}
+#notebookEditor form {display:grid;grid-template-columns:minmax(0,1fr);gap:13px;padding:14px 24px 0}
+#notebookEditor label {display:grid;gap:4px;font-size:14px;color:var(--muted)}
+#notebookEditor :is(input,textarea,select) {color:var(--ink);font-size:16px}
+#notebookEditor textarea {min-height:96px}
+#notebookEditor .nbClose {width:44px;margin-right:-10px}
+#notebookEditor .nbLinks:empty,#notebookEditor output:empty {display:none}
+#notebookEditor output,.nbDelete {color:var(--danger);font-size:14px}
+.nbSources summary {font-size:15px;padding:9px 0}
+.nbSources>div {max-height:25dvh;overflow:auto}
+#notebookEditor .nbSources label {display:flex;align-items:center;gap:9px;min-height:44px;
+  padding:7px 4px;color:var(--ink);overflow-wrap:anywhere}
+#notebookEditor input[type=checkbox] {width:18px;height:18px;flex:none;margin:0}
+.nbFoot {justify-content:flex-end;gap:18px;position:sticky;bottom:0;padding-block:10px 16px;background:var(--card)}
+.nbDelete {margin-right:auto}
+@media (max-width:520px) {
+  .nbBlock {margin-left:10px;padding-right:0}
+  .nbPage>p,.nbPage>.nbTools {margin-left:12px}
+  #notebookEditor form {padding-inline:16px}
+  #notebookEditor {margin:auto auto 0;width:100%;border-radius:20px 20px 0 0}
+  .nbFoot {padding-bottom:max(16px,env(safe-area-inset-bottom))}
+}

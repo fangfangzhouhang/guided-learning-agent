@@ -17,6 +17,8 @@ from __future__ import annotations
 
 import os
 import sqlite3
+import threading
+from functools import wraps
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -34,6 +36,32 @@ MIN_SCORE = float(os.environ.get("RAG_MIN_SCORE", "0.35"))
 
 _embedder = None
 _reranker = None
+_load_lock = threading.Lock()
+
+
+def _one_loader(loader):
+    # Simultaneous first questions must not allocate multiple copies of BGE.
+    @wraps(loader)
+    def guarded():
+        with _load_lock:
+            return loader()
+    return guarded
+
+
+def prepare_local_models():
+    """Guest launchers only. Never download weights or make a paid request."""
+    if not available() or not all((MODELS_DIR / name / "config.json").is_file()
+                                  for name in (EMBED_MODEL, RERANK_MODEL)):
+        return
+
+    def prepare():
+        try:
+            _load_embedder()
+            _load_reranker()
+        except Exception:
+            # The usual foreground evidence gate handles an unavailable model.
+            return
+    threading.Thread(target=prepare, daemon=True, name="course-preload").start()
 
 
 def _device() -> str:
@@ -47,6 +75,7 @@ def _device() -> str:
         return "cpu"
 
 
+@_one_loader
 def _load_embedder():
     global _embedder
     if _embedder is None:
@@ -58,6 +87,7 @@ def _load_embedder():
     return _embedder
 
 
+@_one_loader
 def _load_reranker():
     global _reranker
     if _reranker is None:
@@ -248,8 +278,17 @@ def retrieve(query: str, top_n: int = 5, embedder=None, reranker=None) -> list[d
     candidates = hybrid_candidates(query, k=20, embedder=embedder)
     if not candidates:
         return []
-    reranker = reranker or _load_reranker()
-    scores = reranker.predict([(query, c["text"]) for c in candidates])
+    pairs = [(query, c["text"]) for c in candidates]
+    if reranker is None and _device() == "cpu":
+        # Shorter batches reduce padding on CPU. Restore the original order
+        # before sorting to preserve the association and tie-break by RRF.
+        order = sorted(range(len(pairs)), key=lambda i: len(pairs[i][1]))
+        ranked_scores = _load_reranker().predict([pairs[i] for i in order], batch_size=4)
+        scores = [0.0] * len(pairs)
+        for i, score in zip(order, ranked_scores, strict=True):
+            scores[i] = score
+    else:
+        scores = (reranker or _load_reranker()).predict(pairs)
     ranked = sorted(zip(candidates, scores), key=lambda p: -float(p[1]))
     out = []
     for cand, raw in ranked[:top_n]:

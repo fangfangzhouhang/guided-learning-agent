@@ -1,0 +1,63 @@
+/* History, archives and personal notes share one dismissible work surface. */
+#libraryDialog {
+  color:var(--ink);background:var(--card);border:1px solid var(--line);
+  width:min(608px,calc(100% - 32px));max-height:88dvh;max-width:none;overscroll-behavior:contain;
+  padding:0 26px 24px;box-shadow:var(--shadow);border-radius:22px;overflow:auto
+}
+#libraryDialog::backdrop {background:#0007}
+body:has(#libraryDialog[open]) {overflow:hidden}
+.libHead,.libBar,.libActions,.libTabs {display:flex;align-items:center;gap:10px}
+.libHead {position:sticky;background:var(--card);top:0;z-index:2;justify-content:space-between;padding:16px 0 10px}
+.libHead h2 {font-size:21px}
+.libNotice:not(:empty) {font-size:14px;color:var(--brand);margin-bottom:8px}
+#libraryDialog button,.libBookmark {
+  display:inline-flex;align-items:center;justify-content:center;gap:5px;
+  border-radius:10px;min-height:42px;padding:5px 10px;white-space:nowrap;font-size:15px
+}
+#libraryDialog button:not(.btn),.libBookmark {color:var(--brand-dark)}
+#libraryDialog button:not(.btn):hover,.libBookmark:hover {background:var(--panel)}
+#libraryDialog #closeLibrary {width:42px}
+.libTabs {padding:4px;background:var(--bg);border-radius:12px;gap:3px}
+.libTabs button {flex:1;min-width:0}
+#libraryDialog .libTabs button[aria-pressed=true] {background:var(--card);box-shadow:0 1px 5px #0001;font-weight:650}
+.libBar {margin-top:14px}
+#libraryDialog .libBar select,#libraryDialog .libBar input {min-width:0;flex:1;line-height:1.4;padding:9px 12px;font-size:16px}
+.libItems {margin:15px 0;min-height:120px}
+.libItems .empty {text-align:center;padding:44px 18px}
+#libraryDialog .libItem {
+  display:grid;width:100%;grid-template-columns:22px minmax(0,1fr) 17px;
+  gap:12px;text-align:left;white-space:normal;padding:14px 6px;color:var(--ink)
+}
+.libItem+.libItem {border-top:1px solid var(--line);border-radius:0}
+.libItem strong,.libItem small {display:block;white-space:nowrap;text-overflow:ellipsis;overflow:hidden}
+.libItem strong {font-weight:550;font-size:16px}
+.libItem small {font-size:13px;line-height:1.6;margin-top:3px}
+.libItem .icon {color:var(--muted)}
+.libBody h3 {font-size:20px;overflow-wrap:anywhere;margin:14px 0}
+.libActions {gap:5px;flex-wrap:wrap;margin:10px 0}
+#libraryDialog .libActions .btn {padding-inline:16px}
+#libraryDialog .libActions .libDelete {color:var(--danger);margin-left:auto}
+.libTurns>div {padding:16px 0;border-top:1px solid var(--line);overflow-wrap:anywhere;white-space:pre-wrap}
+.libTurns p {font-size:16px;margin-top:12px}
+.libTurns small {display:block;margin:8px 0}
+.libEditor {display:grid;grid-template-columns:minmax(0,1fr);gap:12px}
+.libEditor textarea {height:clamp(152px,30dvh,360px);resize:vertical}
+.libBookmark {font-size:12px;min-height:32px;margin-left:8px;color:var(--muted)}
+.libBookmark .icon {width:14px}
+@media(max-width:540px) {
+  #libraryDialog {
+    margin:auto auto 0;width:100%;max-height:94dvh;border-radius:20px 20px 0 0;
+    padding:0 16px max(14px,env(safe-area-inset-bottom))
+  }
+  .libBar {gap:4px}
+  #libraryDialog button {padding-inline:7px;font-size:14px}
+  #view-chat.personalChat .sectionTitle {gap:4px;flex-wrap:wrap}
+  #view-chat.personalChat h1 {font-size:23px}
+  #assistantTools {margin-left:auto;gap:2px}
+  #assistantTools button {padding-inline:7px;gap:4px;min-height:42px}
+}
+@media(max-width:380px) {
+  #assistantTools button {padding-inline:6px}
+  #assistantTools button [data-icon] {display:none}
+  #view-chat.personalChat h1 {font-size:21px}
+}

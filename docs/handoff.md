@@ -1,133 +1,70 @@
-# 交接文档：引导式学习 Agent（guided-learning-agent）
+# 引导式学习 Agent · 2026-12-16 交接
 
-> 交出方：Muse（ark 的个人 agent），写于 2026-11-07。
-> 交出方与接手方**不共享记忆**，本文件即全部交接。文中数字均为实测并注明口径；
-> “已验证 / 未验证 / 待拍板”严格分开，不要把计划读成成果。
+## Goal
 
-## 1. 项目一句话
+为《现代电子技术与系统》中的三极管放大电路做可追溯的引导学习。学生能从框架进入一个动作，借例题和图理解适用条件，在新题独立证明自己，之后把疑问带回应用场景。
 
-三人小组（ark 为负责人之一）的网页版**引导式学习 Agent**，目标为公开发布的
-开源级项目（MIT）。首课为华东理工大学《现代电子技术与系统》的**三极管基本
-放大电路**。教学法：诊断 → 分层提示/示范 → 引导练习 → **无提示独立测验**，
-“掌握”只认独立测验证据；选择题错误选项绑定**误区码**（misconception code）；
-LLM 只做判分与文案，教学决策由规则状态机负责、可解释、可测试。
+## Current state
 
-- 仓库：https://github.com/fangfangzhouhang/guided-learning-agent （**Public**）
-- 技术栈：Python + FastAPI + SQLite + 原生 HTML/CSS/JS（多页 hash 路由，
-  `#/course` `#/study/<id>` `#/chat` `#/review` `#/profile`），无构建步骤
-- 运行：`pip install -r requirements.txt` 后 `uvicorn app.main:app --reload`，
-  浏览器开 http://127.0.0.1:8000 ；另有 Dockerfile
-- 课程内容口径：以老师课件为准——rbe = 200Ω + (1+β)·26/IE、UBE 取 0.7V；
-  课程包在 `content/*.json`，加新课不改代码
+基线为 main 的 f9c2707，交接分支 codex/subknowledge-loop。旧工作站副本可能不含 evals 与 tools，请从 GitHub 检出分支。当前程序为 Python、FastAPI、SQLite 和原生 HTML/CSS/JS。一个课程包、7 站、36 道题。14 个子点是现有题的索引，和外部 ce 包的 14 个节点粒度不同。
 
-## 2. 当前状态（2026-11-07 实测）
+- **先复跑**。隔离环境按 README 安装，在仓库根目录运行 `python -m tools.check_delivery`。它核对文件、全量 pytest 和教学/离线金标逐案结果，不覆盖旧评测报告。真实模型测试与真人试用另计。具体命令、各步数字和证据在 DELIVERY.md。
+- **再体验**。运行 `python -m uvicorn app.main:app`，访问 [本地课程](http://127.0.0.1:8000/#/course)，点右上角头像切换到新的测试名。展开第一站，点「判断 NPN 工作区」，从诊断进入例题，先预测、再调基流。手机点「电路图 / 负载线」切换。标记怕忘，完成演算和测验，回到课程查看两类状态。点信息图标查证据，点书签去疑问仓提前练或等到期。顶部日月按钮只切换外观，切换不重建会话。
+- **升级旧库**。停服务后先备份 data.db 及同名 SQLite 日志文件。启动时由 init_db 增量迁移。历史概念结论保留，旧题曝光按学生和题号登记，旧错题回填疑问，缺可靠证据的子点不回授掌握。需要回退时停止服务并从升级前的整套备份恢复。旧测试库与新会话请勿混用。
+- **对外边界**。名字只是记录分区，没有身份验证。问答和原话存在数据库，仅适合可信本机演示。不要把数据库或学生原话推到公开仓库。
 
-- **GitHub main 最新提交 `abce6db`**：V0.5 RAG + 三项升级（见下）。
-  关键历史提交：`bca1bca` 评测 harness → `9986ccb` 判分加固（V0.3.3）→
-  `5e35a49` Elo+起草工具（V0.35）→ `71ebce7` FSRS 复习（V0.4）→
-  `f575cf0` V0.5 RAG → `abce6db` 升级批。
-- ⚠️ Muse 侧的本地目录不是完整 git 检出，历史推送走 GitHub API 完成；
-  **以 GitHub main 为唯一权威**，本地副本只作工作区。
-- 已验证（本机）：pytest **35/35**；评测三层数字见第 6 节。
-- **未验证/未发生**：GitHub CI 从未成功运行——ark 的 GitHub 账户 billing
-  被锁，workflow 启动即失败，只有 ark 本人能解（Settings → Billing）；
-  从未打 git tag / 发 Release；尚无真实学生使用数据。
+## 自选学习与资料整理
 
-## 3. 红线与协作规矩（不可自行推翻）
+新版按[自选学习设计](design-flexible-learning.md)实现。打开课程目录旁的「自选练习」可直接选站、做本站练习、跨站练 3 或 5 题、参加独立测验。原推荐入口仍先展示可跳过的摸底题。退出时可选暂停或结束。暂停保留已提交内容，课程页列出最近十个未完成会话。关闭和刷新不能清掉测验曝光。原有数据库增量安装 reminders、library_projects、library_notes、conversation_labels、doubt_pages、doubt_blocks 和 assistant_state.selection。先保留原库备份，避免在演示库执行自动化。
 
-1. **掌握判定只来自无提示独立测验**。LLM 判分、Elo 评分都不许影响掌握结论。
-2. **密钥永不进仓库**。项目机器在根目录 `.env` 写 `LLM_API_KEY=`（DeepSeek）；
-   缺 key 时应用照常运行，只是判分退回离线关键词兜底、问老师无 RAG 依据。
-   （Muse 环境另有 custom.deepseek 安全连接器可直连 DeepSeek 跑评测，
-   其他环境用 .env 即可，不要去找聊天记录里的旧 key——它从未被存储。）
-3. **题目草稿永不自动入库**：`tools/draft_items.py` 产物只进 gitignored 的
-   `drafts/`，进 `content/` 必须双人审核（协议在 CONTRIBUTING.md）。
-4. **LangGraph 迁移由团队学完后亲手做**，agent 不许代劳——这是学习目标
-   本身（见 `docs/learning-path.md`）。Dify 明确不学。
-5. **RAG 拒答铁律**：检索无证据时老师必须明说“课程资料里没查到”，
-   不许编造公式与数值（阈值与实现见 `docs/rag.md`）。
-6. 推送、改仓库等对外动作需 ark 批准后再做；给老师/队友看的材料
-   不出现 AI 名字。
+在专用助手入口用「问老师 → 历史与知识库」收纳对话与笔记，疑问仓的「我的页面」单独管理复现线索。复习页的两条曲线是教学示意。站内提醒使用设备本地时间，关闭网页后需将导出的日历文件导入系统日历。无需配置付费模型即可使用这些管理功能。临时访客应先自愿切换长期档案再整理。
 
-## 4. 设计口径：借什么、不借什么（调研定版，勿重开）
+浏览器验收在本机临时库运行，使用模拟教师。执行 `python -m tools.smoke_pace --channel msedge --out .venv/screens` 和 `python -m tools.smoke_library --channel msedge --out .venv/screens`，并按原先步骤跑课堂、个人和访客验收。
 
-完整调研：`~/workspace/research_notes/guided-learning-agent-tech-research-20261106-1647/report.md`
-（在 Muse 工作区，仓库内摘要在 `docs/implementation-plan.md`）
+## 个人和访客学习助手
 
-- **已借**：FSRS 复习调度（默认参数；其参数优化器需数百条复习日志，
-  数据不够前不许开）；Elo 双评级做题目难度标定（仅首次作答计入）；
-  Prometheus 的量表式判分提示词形状 + 三票自洽投票；LearnLM/Khanmigo
-  教学提示词（先提示、答错后直白纠正，不要“永不给答案”式死板苏格拉底）。
-- **不借**：DKT/神经知识追踪（数据量下逻辑回归不输 DKT，Gervet et al.
-  JEDM 2020，且本项目无此量级数据）；本地自托管判分模型（API 判分已
-  0.967，性价比不成立）；m3e 向量模型（许可证与 MIT 发布冲突）；
-  pyBKT / IRT（触发条件：数千条真实作答，现在没有）。
-- 2026-11-07 约束变更：**“普通笔记本能跑”约束已取消**（ark 可开显卡），
-  功能优先；但基于数据的裁决（DKT 等）不因算力变化而变。
+先读[个人助手设计](design-personal-assistant.md)和[操作与费用](teacher.md)。双端启动用 `python -m tools.assistant_pair <当前分享主机名>`。本机只输入一次，两个服务各自运行。个人 8016 读本机学习库。访客 18631 单独计费，日常交流也占用原主机名的 20 次共享额度，每次最多输出 400 token。关闭原服务会结束未持久化的访客体验。老课堂 8000 保持离线。仅转发访客端口。双端窗口不自动试调，检查 /api/status 的 assistant、durable、teacher_model、guest_remaining、index_present。刷新旧标签页后再使用。
 
-## 5. 系统地图（文件级）
+- `app/assistant.py` 判别需要哪些事实，向模型发送当前消息和最多两轮近期对话，按需提供偏好、计划或错误线索。专业问题仍经 grounding 检索门槛与引用检查。助教无数据库写权限，程序控制所有状态变更。普通课堂沿用旧接口，问候有本地说明。
+- `app/memory.py` 在 SQLite 增量建立三个表。偏好使用白名单和明确表达。修改、忘记或暂停后递增上下文版本，旧值不能再被最近聊天带回来。「新对话」切换可见会话，旧原话保留在库中。原 chat_messages 不做批量导入。疑问、错题和 FSRS 继续使用原库原规则。
+- 访客默认临时身份。自愿开启后，`tools/share_demo.py` 将同一域名的长效 Cookie 映射到单独的 .visitor-memory/guests.sqlite3。凭据只保存摘要，180 天有效。切换时创建新档案，退出时撤销凭据，数据库记录保留。同一设备换域、换浏览器、清 Cookie 后无法续接。未做正式账号、跨设备或自动清理。
+- `python -m tools.smoke_assistant --channel chrome --out .venv/screens` 在本机临时库用模拟教师检查问候、记忆、新对话、修改和遗忘。另跑原浏览器脚本及一键验收。不要拿真实密钥、学生记录或额度文件跑自动化。
 
-| 路径 | 职责 |
-|---|---|
-| `app/main.py` | FastAPI 路由与静态托管；`/api/status` 自诊断（只回布尔，不泄 key） |
-| `app/tutor.py` | 教学状态机（诊断/提示/练习/独立测验）、问老师对话、追问查询改写 |
-| `app/storage.py` | SQLite 全部表：进度、作答、Elo、复习卡、聊天记录 |
-| `app/knowledge.py` | 课程包（`content/*.json`）加载与校验 |
-| `app/llm.py` | DeepSeek 客户端、开放题判分（量表提示+投票，失败退回关键词） |
-| `app/elo.py` | Elo 双评级（K_student=32 / K_question=8） |
-| `app/review.py` | FSRS 复习：学完建卡、到期队列、复测结果回写调度 |
-| `app/rag.py` | 混合检索：bge-large 向量（sqlite-vec）+ 自实现 BM25，RRF 融合 → bge-reranker-large 重排；阈值下全丢=无证据 |
-| `content/bjt.json` | 唯一课程包：7 个知识点、题目、误区库 |
-| `tools/build_rag.py` | 下载模型到 `models/`（约 3.5GB，gitignore）、建 `rag.db` 索引、`--check` 跑检索评测 |
-| `tools/draft_items.py` | 按误区码起草题目，结构校验后只写 `drafts/` |
-| `evals/` | harness：`teaching_cases.json`（行为剧本）、`golden_explanations.json`（判分金标 30 份）、`rag_cases.json`（检索评测 11 条）、`run_evals.py`、`report.json` |
-| `docs/` | `evals.md` 评测口径、`rag.md` RAG 说明、`implementation-plan.md` 实施计划、`learning-path.md` 团队学习路线、`roadmap-opensource.md` 版本路线 |
-| `contracts/api.md` | 前后端接口契约 |
+## 对外分享
 
-## 6. 验证方法与口径（结论表述纪律）
+1. 只转发访客端口，运行 `cloudflared tunnel --url http://127.0.0.1:18631`，保留隧道窗口。不要公开 8000 或 8016。
+2. 只开访客版时运行 `python -m tools.guest_teacher <隧道主机名>`。本机窗口输入密钥，启用访客额度。需要同时开个人版时用上面的双端入口。只想离线演示时才选 `python -m tools.share_demo`。三个入口互斥，都提供个人中心和可选长期档案。
+3. 用新浏览器打开 HTTPS 链接，确认右上角「个人中心」、学习画像内「记忆与偏好」和共享额度。建议先开启长期档案再学习，临时进度不会迁移。访客无需输入密钥，不要提供个人信息。原域名重启保留额度和长期档案，更换临时隧道域名后无法接续旧身份。
+4. 运行 `python -m tools.smoke_guest_center --channel chrome --out .venv/screens`。该脚本用临时库、模拟模型和本机回环地址检查三个宽度，不访问真实分享链接。专业题在本机 CPU 上仍可能等候数十秒，按 [故障定位](teacher.md#故障定位) 检查耗时。
 
-跑法：`python -m pytest -q`；`python -m evals.run_evals`；
-`python -m tools.build_rag --check`（需先建索引）。
+## Decisions made
 
-当前基线（2026-11-07，本机实测，全部可复现）：
+1. 先诊断再排练习，当前误区优先。Elo 只选题。所有引导仍需完成，不能靠挑容易题绕过测验。独立题按展示和提交两道关口防重；在测验窗口问老师会使该轮失去独立资格。LLM 只做判读和对话表达。学科讲解须引用，检索证据不足明说没查到。
+2. 概念测验沿用旧接口并收紧为独立首答，子点另看证据列。样板是同一题的判断和演算。缺题显示待补证。原题复做可以练习，不能重新挣取首答。不同修复轮次的证据不能拼接。
+3. 一张子点卡接纳多次疑问。首次疑问等待 10 分钟，普通巩固 24 小时。复现一次一题，只改变排期或暴露薄弱。与概念卡复用 FSRS 权重，分开保存状态，关掉随机扰动和参数优化。时间参数是产品假设。
+4. 首课只采教师 rbe 与 UBE 口径，旧题 q_g2 明示的特殊近似待教师复核。ce-1.0 只借鉴机制。草稿只放 drafts/，两人分别复核计算和选项后才可进 content/。暂不代做 LangGraph 迁移，不引入 Dify、微调或神经知识追踪。
+5. 只推送功能分支。另经用户确认，在本机启用 DeepSeek 教师和限额访客临时隧道。没有合并、正式发布或更改 CI 计费。
 
-| 层 | 内容 | 结果 |
-|---|---|---|
-| A 教学案例 | 8 条脚本学生走真实引擎，断言掌握判定/误区归因/复习队列等 | **8/8** |
-| B 判分一致率 | 金标 30 份（完整/残缺/误区/灌水/离题）对人工标注 | LLM **29/30 = 0.967**；离线关键词 **17/30 = 0.567**（仅兜底定位） |
-| RAG 检索 | 11 条（9 在题含公式符号题 + 2 离题） | **11/11**，离题正确无证据 |
+## Open items
 
-- 唯一判分分歧 `ge09` 已复议定案：题面要求结合公式，金标维持“不通过”，
-  判分器从宽记为已知边界，**不要改标**（细节在金标文件 note 字段）。
-- 已知坑：CrossEncoder.predict 输出已是概率，**不要再套 sigmoid**
-  （踩过，评测从 8/8 掉到 5/8）；FSRS 的 PyPI 包名就是 `fsrs==6.3.2`；
-  模型从 HuggingFace 直下易断连，用 `curl -C -` 逐文件续传；
-  pip 装 torch 在小 /tmp 环境要改 TMPDIR 且用 CPU 版索引。
-- 纪律：**自动测试通过 ≠ 真人验收**。本项目尚无真实用户数据，一切
-  “效果好”的表述目前只有评测集口径。
+- 补题必须先有双人审核。先补 5 个没有独立测验的子点、2 个缺定量列的子点，再给各点配多套平行独测。补足后重测失败修复路径，保持旧曝光排除。不同题号也要人工查近似题。无新增独测前不能承诺反复练习后必然升档。
+- 目前只有工作区有完整示范图。带宽只有高频组态的关联应用，未直接复算带宽。后续图解、迁移题、跨章节先修须等教师核定课件。旧库的历史误区标签保留，统计可能包含旧数值题的笼统归因。
+- 尚无真实学习增益、误区准确率或 FSRS 优化依据。试点应收集匿名的首次诊断、延迟新题迁移及干预数据，区分同题重放。30 份解释金标只覆盖 2 题，扩容需人工标注。
+- 本轮真实检索 11/11，教师过滤后专项检查 4/4。原始检索 rq10 首条是 q_t2，教师端仍要排除测验题。真实模型判分 29/30 仍是历史值。ge09 保持原标，不给重排概率二次套 sigmoid。不要把任何密钥写入文件。旧交接所述轻薄本模型传输、CI 计费和赛事方向本轮未核验，由负责人处理。
+- 若需扩课，先为新课建立独立 ID 空间和索引校验。当前扩展只为 bjt_amplifier 提供子点，刷新时没有恢复未完成的测验 UI，离开前应先交卷。
 
-## 7. 未决事项
+## Artifacts
 
-| 事项 | 卡在谁 | 说明 |
-|---|---|---|
-| 知识库扩张到全课程（先产“半导体器件”章） | ark 去拿老师全课程目录/其余课件 | 已暂停，课件到前不要自行按通用教材扩章 |
-| GitHub CI 恢复 | ark 本人 | billing 锁，agent 无能为力 |
-| FSRS 优化器 / BKT / IRT | 真实使用数据 | 先拉队友同学真用，攒作答与复习日志 |
-| git tag / Release | ark 拍板 | 提议过 v0.3.1，未答复，现版本已远超，不要自作主张打 |
-| 老师课件 PDF 入 RAG | 同第一项 | 课件到后把 PDF 切块入索引，流程同 `build_rag` |
+- [设计与映射](design-subknowledge.md)
+- [交付记录与校验表](../DELIVERY.md)
+- [三轮界面评审与前后截图](ui-review.md) · [图标](../static/icons.js) · [主题](../static/theme.css)
+- [接口](../contracts/api.md)
+- [课程](../content/bjt.json)
+- [索引和选题](../app/skills.py) · [判定](../app/evidence.py) · [教学](../app/tutor.py)
+- [存储](../app/storage.py) · [复现](../app/replay.py) · [间隔](../app/review.py)
+- [课堂](../static/app.js) · [图解](../static/example.js) · [疑问](../static/replay.js) · [框架](../static/framework.js)
+- [离线基线](../evals/baseline-f9c2707-offline.json) · [复跑](../tools/check_delivery.py) · [网页验收](../tools/smoke_browser.py)
 
-## 8. 候选任务（接手可直接开工，但先向 ark 确认范围）
+## Suggested skills
 
-1. 课件到位后：老师 PDF 入 RAG + “半导体器件”章骨架与误区码设计
-   （生产流程：LLM 起草 → 双人审核 → 入库，铁律见第 3 节）。
-2. 金标集随新题型继续扩（目标 50 份），保持每类探针都有新变体。
-3. 组织队友/同学试用并回收反馈与数据（非代码活，价值最高）。
-
-## 9. 沟通偏好（ark）
-
-- 执行与进度：**短、直接、先做完再报结果**；学习与科研问题：详细、系统、
-  从第一性原理讲。
-- 数字必须带来源与口径，禁止“差不多/基本一致”式表述；不确定就明说
-  未验证。用了某个 skill 要明说用了哪个。
-- 成品与重要进度节点习惯同步到 ark 的 Gmail（ffzh0625@gmail.com），
-  他的其他 AI 靠邮箱对齐上下文。
+优先使用仓库内的学生剧本、资产校验和浏览器验收脚本，无需额外代理技能。下一轮最需要的是两位教师或助教对新题独立复算和检查误区干扰项，自动测试无法代替这一步。

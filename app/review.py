@@ -29,7 +29,7 @@ from . import storage
 try:
     from fsrs import Card, Rating, Scheduler
 
-    _scheduler = Scheduler()
+    _scheduler = Scheduler(enable_fuzzing=False)
     FSRS_AVAILABLE = True
 except Exception:  # pragma: no cover - exercised via monkeypatch in tests
     FSRS_AVAILABLE = False
@@ -61,23 +61,29 @@ def record_result(student: str, concept_id: str, status: str,
     now = time.time() if now is None else now
     outcome = outcome_for(status, evidence)
     existing = storage.get_review_card(student, concept_id)
+    state, due = schedule(existing["card"] if existing else {}, outcome, now)
+    storage.set_review_card(student, concept_id, state, due)
+    return {"concept_id": concept_id, "outcome": outcome, "due": due,
+            "scheduler": scheduler_name()}
+
+
+def schedule(previous: dict, outcome: str, now: float) -> tuple[dict, float]:
+    """Same deterministic clock, separate histories for concepts and skills."""
     if FSRS_AVAILABLE:
-        card = Card.from_dict(existing["card"]["fsrs"]) if existing and "fsrs" in existing["card"] \
-            else Card()
+        card = Card.from_dict(previous["fsrs"]) if "fsrs" in previous \
+            else Card(card_id=int(now * 1000), due=datetime.fromtimestamp(now, tz=timezone.utc))
         new_card, _log = _scheduler.review_card(
             card, Rating(_RATING_BY_OUTCOME[outcome]),
             review_datetime=datetime.fromtimestamp(now, tz=timezone.utc))
         due = new_card.due.timestamp()
         state = {"fsrs": new_card.to_dict(), "outcome": outcome}
     else:
-        prev = existing["card"].get("interval_days", 0.0) if existing else 0.0
+        prev = previous.get("interval_days", 0.0)
         first, factor = _FALLBACK[outcome]
         interval = first if prev == 0 else max(0.5, prev * factor)
         due = now + interval * 86400
         state = {"interval_days": interval, "outcome": outcome}
-    storage.set_review_card(student, concept_id, state, due)
-    return {"concept_id": concept_id, "outcome": outcome, "due": due,
-            "scheduler": scheduler_name()}
+    return state, due
 
 
 def due_reviews(student: str, now: float | None = None) -> list[dict]:
